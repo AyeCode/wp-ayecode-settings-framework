@@ -12,24 +12,26 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // In this template context, $this refers to the Setup_Wizard instance
-$plugin_name = $this->get_plugin_name();
+$framework = $this;
 ?>
 <header class="bg-light-subtle shadow-sm p-3 p-md-3 z-index-1">
 	<div class="container-fluid">
 		<div class="row align-items-center g-3">
 
-			<!-- Logo -->
-			<div class="col-auto">
-				<div class="d-flex align-items-center gap-2 fs-5 fw-bold text-primary">
-					<div class="bg-primary bg-gradient text-white rounded p-2 d-flex align-items-center justify-content-center " style="width:  40px; height: 40px;">
-						<i class="fa-solid fa-wand-magic-sparkles"></i>
-					</div>
-					<?php echo esc_html( $plugin_name ); ?>
-				</div>
+			<!--
+				The two outer columns are both .col (flex: 1 0 0%), so they take equal widths
+				regardless of how long the product name is. That is what keeps the .col-auto
+				stepper between them on the true centre line; with an auto-width identity
+				column the stepper would only be centred within the leftover space.
+				min-width: 0 lets a long name truncate rather than shove the stepper across.
+			-->
+			<!-- Icon, product name and page title badge - the same partial the settings header uses -->
+			<div class="col d-flex align-items-center overflow-hidden" style="min-width: 0;">
+				<?php include __DIR__ . '/../../partials/header-identity.php'; ?>
 			</div>
 
 			<!-- Progress Bar -->
-			<div class="col">
+			<div class="col-auto d-none d-md-block">
 				<div class="d-flex align-items-center justify-content-center gap-2 overflow-auto">
 					<template x-for="(step, index) in steps" :key="step.id">
 						<div class="d-flex align-items-center gap-2">
@@ -65,7 +67,7 @@ $plugin_name = $this->get_plugin_name();
 			</div>
 
 			<!-- Dark Mode Toggle -->
-			<div class="col-auto">
+			<div class="col d-flex justify-content-end" style="min-width: 0;">
 				<div class="d-flex align-items-center">
 					<div class="mx-2 animate-scale d-inline-flex">
 						<button @click="toggleTheme()"

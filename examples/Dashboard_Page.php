@@ -11,9 +11,6 @@ class WP_AyeCode_Framework_Demo_Dashboard_Page extends \AyeCode\SettingsFramewor
 	// Define the properties to configure the admin page.
 	protected $option_name   = 'ayecode_framework_dashboard_demo_settings';
 	protected $page_slug     = 'ayecode-framework-dashboard-demo';
-	protected $plugin_name   = 'ASF Dashboard Demo';
-	protected $menu_title    = 'Dashboard Demo';
-	protected $page_title    = 'Settings Framework Demo';
 	protected $menu_icon     = 'dashicons-admin-generic';
 	protected $menu_position = 30;
 
@@ -24,6 +21,18 @@ class WP_AyeCode_Framework_Demo_Dashboard_Page extends \AyeCode\SettingsFramewor
 	 * Provides the configuration for the dashboard page.
 	 * The AJAX actions listed here are handled automatically by the parent framework.
 	 */
+	/**
+	 * Header and admin menu labels, declared once. Called on 'admin_menu', so __() is safe.
+	 */
+	protected function get_labels() {
+		return [
+			'header_icon' => '<span class="fa-stack fa-1x"><i class="fas fa-circle fa-stack-2x text-primary-subtle"></i><i class="fas fa-gauge-high fa-stack-1x text-primary"></i></span>',
+			'plugin_name' => __( 'ASF Dashboard Demo', 'ayecode-connect' ),
+			'page_title'  => __( 'Settings Framework Demo', 'ayecode-connect' ),
+			'menu_title'  => __( 'Dashboard Demo', 'ayecode-connect' ),
+		];
+	}
+
 	public function get_config() {
 		return [
 			'sections' => [

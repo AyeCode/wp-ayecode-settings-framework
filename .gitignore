@@ -9,3 +9,6 @@ composer.lock
 
 # Node
 node_modules/
+
+# Local scratch pad for drafts / message copies
+.scratch/

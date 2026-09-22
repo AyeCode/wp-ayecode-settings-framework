@@ -83,6 +83,21 @@ abstract class Settings_Framework {
 	protected $plugin_name = 'Plugin Settings';
 
 	/**
+	 * Markup for the icon shown beside the plugin name in the header.
+	 * Accepts layered icon markup or an inline SVG; no icon is rendered when empty.
+	 *
+	 * @var string
+	 */
+	protected $header_icon = '';
+
+	/**
+	 * Resolved labels, populated on first access from get_labels().
+	 *
+	 * @var array|null
+	 */
+	protected $labels = null;
+
+	/**
 	 * The title displayed in the <title> tag of the page.
 	 *
 	 * @var string
@@ -296,20 +311,20 @@ abstract class Settings_Framework {
 	public function add_admin_menu() {
 		$render_callback = [ $this->admin_page, 'render' ];
 
-		if ( ! empty( $this->parent_slug ) ) {
+		if ( ! empty( $this->get_parent_slug() ) ) {
 			$this->screen_id = add_submenu_page(
-				$this->parent_slug,
-				$this->page_title,
-				$this->menu_title,
-				$this->capability,
+				$this->get_parent_slug(),
+				$this->get_page_title(),
+				$this->get_menu_title(),
+				$this->get_capability(),
 				$this->page_slug,
 				$render_callback
 			);
 		} else {
 			$this->screen_id = add_menu_page(
-				$this->page_title,
-				$this->menu_title,
-				$this->capability,
+				$this->get_page_title(),
+				$this->get_menu_title(),
+				$this->get_capability(),
 				$this->page_slug,
 				$render_callback,
 				$this->menu_icon,
@@ -674,7 +689,7 @@ abstract class Settings_Framework {
 	 */
 	public function handle_tool_action() {
 		check_ajax_referer( 'asf_tool_action', 'nonce' );
-		if ( ! current_user_can( $this->capability ) ) {
+		if ( ! current_user_can( $this->get_capability() ) ) {
 			wp_send_json_error( [ 'message' => 'Permission denied.' ] );
 			wp_die(); // Ensure execution stops
 		}
@@ -733,7 +748,7 @@ abstract class Settings_Framework {
 	 */
 	public function handle_temp_file_upload() {
 		check_ajax_referer( 'asf_tool_action', 'nonce' );
-		if ( ! current_user_can( $this->capability ) ) {
+		if ( ! current_user_can( $this->get_capability() ) ) {
 			wp_send_json_error( [ 'message' => 'Permission denied.' ] );
 		}
 
@@ -791,7 +806,7 @@ abstract class Settings_Framework {
 	 */
 	public function handle_temp_file_delete() {
 		check_ajax_referer( 'asf_tool_action', 'nonce' );
-		if ( ! current_user_can( $this->capability ) ) {
+		if ( ! current_user_can( $this->get_capability() ) ) {
 			wp_send_json_error( [ 'message' => 'Permission denied.' ] );
 		}
 
@@ -820,7 +835,7 @@ abstract class Settings_Framework {
 	 */
 	public function handle_load_content_pane() {
 		check_ajax_referer( 'asf_tool_action', 'nonce' ); // Use the same nonce for simplicity
-		if ( ! current_user_can( $this->capability ) ) {
+		if ( ! current_user_can( $this->get_capability() ) ) {
 			wp_send_json_error( [ 'message' => 'Permission denied.' ] );
 			wp_die();
 		}
@@ -1061,8 +1076,163 @@ abstract class Settings_Framework {
 		return $this->page_slug;
 	}
 
+	/**
+	 * The page's user-facing labels.
+	 *
+	 * Child classes override this to declare the header icon, product name, page title and
+	 * menu title in one place. It is the only place these belong: PHP cannot evaluate __()
+	 * in a property initializer, and this method is not called until 'admin_menu', so the
+	 * strings can be translated without the class having to be instantiated late.
+	 *
+	 * Recognized keys: header_icon, plugin_name, page_title, menu_title. Anything omitted
+	 * falls back to the matching property.
+	 *
+	 * @return array
+	 */
+	protected function get_labels() {
+		return [];
+	}
+
+	/**
+	 * Resolves a single label, falling back to its property default when not declared.
+	 *
+	 * @param string $key     The label key.
+	 * @param string $default The property value to use when the label is not set.
+	 * @return string
+	 */
+	protected function get_label( $key, $default = '' ) {
+		if ( null === $this->labels ) {
+			/**
+			 * Filters the page's resolved labels.
+			 *
+			 * Lets one plugin brand every page it registers from a single hook, including
+			 * pages registered by its addons, without those pages extending a shared class.
+			 *
+			 * @param array  $labels    The labels declared by get_labels().
+			 * @param string $page_slug The page slug.
+			 */
+			$this->labels = (array) apply_filters(
+				'ayecode_settings_framework_labels',
+				(array) $this->get_labels(),
+				$this->page_slug
+			);
+		}
+
+		if ( isset( $this->labels[ $key ] ) && '' !== $this->labels[ $key ] ) {
+			return $this->labels[ $key ];
+		}
+
+		return $default;
+	}
+
+	/**
+	 * Label accessors.
+	 *
+	 * The framework reads the header and the admin menu through these, so a label declared
+	 * once in get_labels() reaches both.
+	 */
 	public function get_plugin_name() {
-		return $this->plugin_name;
+		return $this->get_label( 'plugin_name', $this->plugin_name );
+	}
+
+	public function get_menu_title() {
+		return $this->get_label( 'menu_title', $this->menu_title );
+	}
+
+	/**
+	 * The parent menu slug, or an empty value for a top-level menu.
+	 *
+	 * Read through an accessor rather than the property so a child class can compute it and
+	 * so it can be supplied by the labels filter.
+	 *
+	 * @return string
+	 */
+	public function get_parent_slug() {
+		return $this->get_label( 'parent_slug', $this->parent_slug );
+	}
+
+	/**
+	 * The capability required to view this page and to run its AJAX handlers.
+	 *
+	 * @return string
+	 */
+	public function get_capability() {
+		return $this->get_label( 'capability', $this->capability );
+	}
+
+	public function get_header_icon() {
+		return $this->get_label( 'header_icon', $this->header_icon );
+	}
+
+	/**
+	 * Tags allowed in the header icon.
+	 *
+	 * wp_kses_post() is not usable here: WordPress' post allowlist has no SVG tags, so an
+	 * inline SVG icon would be stripped to nothing. This is deliberately narrow - decorative
+	 * icon markup only, no links, scripts or interactive elements.
+	 *
+	 * @return array Allowed tags and attributes for wp_kses().
+	 */
+	public function get_allowed_header_icon_html() {
+		$global_attrs = [
+			'class'       => true,
+			'id'          => true,
+			'style'       => true,
+			'title'       => true,
+			'role'        => true,
+			'aria-hidden' => true,
+			'aria-label'  => true,
+		];
+
+		$shape_attrs = array_merge( $global_attrs, [
+			'fill'             => true,
+			'stroke'           => true,
+			'stroke-width'     => true,
+			'stroke-linecap'   => true,
+			'stroke-linejoin'  => true,
+			'opacity'          => true,
+			'transform'        => true,
+		] );
+
+		$allowed = [
+			'span'   => $global_attrs,
+			'i'      => $global_attrs,
+			'em'     => $global_attrs,
+			'strong' => $global_attrs,
+			'img'    => array_merge( $global_attrs, [
+				'src'    => true,
+				'alt'    => true,
+				'width'  => true,
+				'height' => true,
+				'loading' => true,
+			] ),
+			'svg'    => array_merge( $shape_attrs, [
+				'xmlns'   => true,
+				'viewbox' => true,
+				'width'   => true,
+				'height'  => true,
+				'focusable' => true,
+			] ),
+			'g'       => $shape_attrs,
+			'defs'    => $global_attrs,
+			'use'     => array_merge( $shape_attrs, [ 'href' => true, 'xlink:href' => true ] ),
+			'title'   => $global_attrs,
+			'path'    => array_merge( $shape_attrs, [ 'd' => true ] ),
+			'circle'  => array_merge( $shape_attrs, [ 'cx' => true, 'cy' => true, 'r' => true ] ),
+			'ellipse' => array_merge( $shape_attrs, [ 'cx' => true, 'cy' => true, 'rx' => true, 'ry' => true ] ),
+			'rect'    => array_merge( $shape_attrs, [ 'x' => true, 'y' => true, 'width' => true, 'height' => true, 'rx' => true, 'ry' => true ] ),
+			'line'    => array_merge( $shape_attrs, [ 'x1' => true, 'y1' => true, 'x2' => true, 'y2' => true ] ),
+			'polygon' => array_merge( $shape_attrs, [ 'points' => true ] ),
+			'polyline' => array_merge( $shape_attrs, [ 'points' => true ] ),
+		];
+
+		/**
+		 * Filters the tags allowed in the header icon markup.
+		 *
+		 * @param array  $allowed   Allowed tags and attributes.
+		 * @param string $page_slug The page slug.
+		 */
+		return apply_filters( 'ayecode_settings_framework_allowed_header_icon_html', $allowed, $this->page_slug );
 	}
 
 	public function get_option_name() {
@@ -1070,7 +1240,7 @@ abstract class Settings_Framework {
 	}
 
 	public function get_page_title() {
-		return $this->page_title;
+		return $this->get_label( 'page_title', $this->page_title );
 	}
 
 	/**

@@ -11,6 +11,7 @@ The AyeCode Settings Framework includes a powerful Setup Wizard system that exte
 - [Conditional Visibility](#conditional-visibility)
 - [Built-in Templates](#built-in-templates)
 - [Field-Based Steps](#field-based-steps)
+- [Long-Running Task Steps](#long-running-task-steps)
 - [JavaScript API](#javascript-api)
 - [Complete Examples](#complete-examples)
 
@@ -41,10 +42,19 @@ class My_Product_Setup_Wizard extends \AyeCode\SettingsFramework\Setup_Wizard {
 
     protected $option_name   = 'my_product_wizard_settings';
     protected $page_slug     = 'my-product-setup';
-    protected $plugin_name   = 'My Product';
-    protected $page_title    = 'Setup Wizard';
-    protected $menu_title    = 'Setup';
     protected $menu_icon     = 'dashicons-admin-generic';
+
+    /**
+     * Header and admin menu labels. See docs/dev/page-setup.md.
+     */
+    protected function get_labels() {
+        return [
+            'header_icon' => '<span class="fa-stack fa-1x">...</span>',
+            'plugin_name' => __( 'My Product', 'my-plugin' ),
+            'page_title'  => __( 'Setup Wizard', 'my-plugin' ),
+            'menu_title'  => __( 'Setup', 'my-plugin' ),
+        ];
+    }
 
     /**
      * Define wizard steps and configuration
@@ -192,6 +202,8 @@ For completely custom content:
     'content_html' => '<div class="custom-content">Your HTML here</div>',
 ]
 ```
+
+> **Note:** `content_html` is rendered through Alpine's `x-html`, so any inline `<script>` in it will **not** execute. If your step needs to run server-side work, use a [task step](#long-running-task-steps) rather than raw HTML plus your own JavaScript.
 
 ---
 
@@ -420,6 +432,109 @@ The wizard automatically initializes fields with sensible defaults based on type
 
 ---
 
+## Long-Running Task Steps
+
+A step that runs batched server work — a migration, a rebuild, an import — is just a
+field-based step containing an [`action_button`](field-types.md#action_button) field. There is
+no separate step template: the wizard reuses the same tool action pipeline as `action_page`
+sections, so you get the spinner, progress bar, success/error message and batching for free,
+and you write no JavaScript.
+
+```php
+[
+    'id'          => 'migrate',
+    'title'       => __( 'Migrate Your Data', 'ayecode-connect' ),
+    'description' => __( 'Move your existing records into the new storage format.', 'ayecode-connect' ),
+    'icon'        => '🚚',
+    'fields'      => [
+        [
+            // Any sibling field is posted to the handler; hidden fields carry fixed values.
+            'id'      => 'migration_type',
+            'type'    => 'hidden',
+            'default' => 'favorites',
+        ],
+        [
+            'id'           => 'run_migration',
+            'type'         => 'action_button',
+            'label'        => __( 'Favorites', 'ayecode-connect' ),
+            'description'  => __( 'Processes records in batches of 100.', 'ayecode-connect' ),
+            'button_text'  => __( 'Start Migration', 'ayecode-connect' ),
+            'button_class' => 'btn-primary',
+            'ajax_action'  => 'run_favorites_migration',
+        ],
+    ],
+]
+```
+
+### Handler
+
+`ajax_action` is a *tool action*, routed to `asf_execute_tool_{page_slug}`. Do **not** register
+your own `wp_ajax_` handler or create your own nonce — the framework verifies the
+`asf_tool_action` nonce and `current_user_can( $capability )` before your callback runs.
+
+```php
+public function __construct() {
+    parent::__construct();
+
+    add_action( 'asf_execute_tool_' . $this->page_slug, [ $this, 'run_migration' ], 10, 2 );
+}
+
+public function run_migration( $tool_action, $post_data ) {
+    if ( 'run_favorites_migration' !== $tool_action ) {
+        return;
+    }
+
+    $step  = isset( $post_data['step'] ) ? absint( $post_data['step'] ) : 0;
+    $input = json_decode( wp_unslash( $post_data['input_data'] ?? '{}' ), true );
+    $type  = sanitize_key( $input['migration_type'] ?? '' );
+
+    $per_batch = 100;
+    $total     = $this->count_pending( $type );
+    $processed = min( ( $step + 1 ) * $per_batch, $total );
+
+    $this->migrate_batch( $type, $step * $per_batch, $per_batch );
+
+    if ( $processed >= $total ) {
+        wp_send_json_success( [
+            /* translators: %d: number of records migrated. */
+            'message'  => sprintf( __( 'Migrated %d records.', 'ayecode-connect' ), $total ),
+            'progress' => 100,
+        ] );
+    }
+
+    wp_send_json_success( [
+        /* translators: 1: records processed, 2: total records. */
+        'message'   => sprintf( __( 'Migrating %1$d of %2$d...', 'ayecode-connect' ), $processed, $total ),
+        'progress'  => (int) floor( ( $processed / $total ) * 100 ),
+        'next_step' => $step + 1,
+    ] );
+}
+```
+
+Whatever you return as `next_step` arrives as the next request's `step`. The loop stops when
+`progress` reaches `100`, when `next_step` is explicitly `null`, or on `wp_send_json_error()` —
+so **always return `progress => 100` on the final batch**. See
+[Progress (multi-step actions)](sections/action-page.md#progress-multi-step-actions) for the
+full contract.
+
+### Navigation locking
+
+While any action button on the wizard is mid-run, **Back**, **Continue** and **Complete Setup**
+are all disabled and a note explains why. This prevents a user navigating away from an
+unfinished batched job — the poll loop lives in the page, so leaving would strand the work
+part-way. `nextStep()`, `prevStep()` and `completeWizard()` also refuse to run while a task is
+active, so custom buttons cannot bypass the lock.
+
+Expose the same state in your own markup with `isActionRunning`:
+
+```html
+<button @click="nextStep()" :disabled="isActionRunning">Continue</button>
+```
+
+A working example lives in `examples/AyeCode_Wizard_Example.php`.
+
+---
+
 ## JavaScript API
 
 ### Accessing Wizard State
@@ -447,6 +562,10 @@ this.connectSite()              // Connect via AyeCode Connect
 this.refreshMembershipStatus()  // Refresh license status
 this.completeWizard()          // Complete and save
 this.continueFree()            // Skip to next step as free user
+
+// Task steps
+this.executeAction(fieldId)    // Run an action_button field
+this.isActionRunning           // True while any action_button is mid-run
 
 // Utilities
 this.shouldShowField(field)    // Check if field should be visible
@@ -650,12 +769,46 @@ protected function get_wizard_strings() {
 
 ```php
 'wizard_config' => [
-    'product_name'   => 'My Product',           // Product display name
+    'product_name'   => 'My Product',           // Header name; falls back to $plugin_name
     'checkout_url'   => 'https://...',          // Where to buy
     'dashboard_url'  => admin_url(),            // Where to go after
     'view_all_url'   => 'https://...',          // View all features link
 ],
 ```
+
+### Admin notices
+
+The wizard is a full-page takeover, so admin notices are suppressed on its screen. Notices hooked
+to `admin_notices`, `all_admin_notices`, `network_admin_notices` and `user_admin_notices` are
+removed on `in_admin_header`, which WordPress fires immediately before it outputs them — so they
+are never rendered rather than hidden afterwards. A CSS rule catches anything a plugin injects
+with JavaScript after load.
+
+This applies only to the wizard's own screen; notices elsewhere in the admin are untouched. If a
+wizard needs to tell the user something, put it in a step rather than a notice.
+
+### Header naming
+
+Wizards use the same three header slots as every other page — `$header_icon`, `$plugin_name`
+(or `wizard_config.product_name`) and `$page_title` as a badge. See
+[Page Setup](page-setup.md#header-slots) for the slots, the allowed icon markup, and how to make
+the names translatable by overriding the accessors.
+
+```php
+protected function get_labels() {
+    return [
+        'header_icon' => '<span class="fa-stack fa-1x">...</span>',
+        'plugin_name' => __( 'My Product', 'my-plugin' ),
+        'page_title'  => __( 'Data Migration', 'my-plugin' ), // not 'My Product Data Migration'
+        'menu_title'  => __( 'Migration', 'my-plugin' ),
+    ];
+}
+```
+
+Because the header names the page, step titles are free to be short. They are used in two
+places — the step H1 and the stepper label — and the stepper does not wrap, so a long title
+widens the header and forces it to scroll sideways. Keep them to a word or two
+("Favorites", "Reviews") and put the explanation in the step's `description`.
 
 ---
 

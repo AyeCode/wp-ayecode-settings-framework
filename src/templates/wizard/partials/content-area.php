@@ -13,12 +13,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 ?>
 <!-- White card container with shadow -->
-<div class="card bg-light-subtle shadow-lg border-0 rounded-4 " style="max-width: 700px; width: 100%;" x-show="currentStep" x-cloak>
+<div class="card bg-light-subtle shadow-lg border-0 rounded-4 m-auto" style="max-width: 700px; width: 100%;" x-show="currentStep" x-cloak>
 	<div class="card-body p-4 p-md-5">
 
 		<!-- Loop through steps to render the active one -->
 		<template x-for="(step, index) in steps" :key="step.id">
-			<div x-show="index === currentStepIndex">
+			<div x-show="index === currentStepIndex" :data-asf-step="step.id">
 
 				<!-- Built-in Template Steps (membership, complete) -->
 				<template x-if="step.template === 'membership'">
@@ -55,26 +55,37 @@ if ( ! defined( 'ABSPATH' ) ) {
 							</template>
 						</div>
 
-						<!-- Navigation Buttons -->
+						<!-- Navigation Buttons - locked while a batched action is still running -->
 						<div class="d-flex gap-2 mt-4 justify-content-between">
 							<button class="btn btn-light-subtle border"
 							        @click="prevStep()"
 							        x-show="currentStepIndex > 0"
+							        :disabled="isActionRunning"
 							        x-text="strings.back || 'Back'">
 							</button>
 
 							<button class="btn btn-primary ms-auto"
 							        @click="nextStep()"
 							        x-show="currentStepIndex < steps.length - 1"
-							        x-text="strings.continue || 'Continue'">
+							        :disabled="isActionRunning"
+							        :title="isActionRunning ? (strings.task_running || '') : ''">
+								<span x-show="isActionRunning" class="spinner-border spinner-border-sm me-2" x-cloak></span>
+								<span x-text="strings.continue || 'Continue'"></span>
 							</button>
 
 							<button class="btn btn-success ms-auto"
 							        @click="completeWizard()"
 							        x-show="currentStepIndex === steps.length - 1 && !step.template"
-							        x-text="strings.complete_setup || 'Complete Setup'">
+							        :disabled="isActionRunning"
+							        :title="isActionRunning ? (strings.task_running || '') : ''">
+								<span x-show="isActionRunning" class="spinner-border spinner-border-sm me-2" x-cloak></span>
+								<span x-text="strings.complete_setup || 'Complete Setup'"></span>
 							</button>
 						</div>
+
+						<!-- Explains why navigation is locked -->
+						<p class="text-center text-muted small mt-3 mb-0" x-show="isActionRunning" x-cloak
+						   x-text="strings.task_running || 'Please wait for the current task to finish.'"></p>
 					</div>
 				</template>
 

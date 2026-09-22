@@ -66,8 +66,9 @@ public function handle_tool_action( $tool_action, $post_data ) {
         return;
     }
 
-    $data     = json_decode( wp_unslash( $post_data['data'] ?? '{}' ), true );
-    $filename = sanitize_file_name( $data['imported_file_name'] ?? '' );
+    // Field values from this page arrive JSON-encoded under 'input_data'.
+    $input    = json_decode( wp_unslash( $post_data['input_data'] ?? '{}' ), true );
+    $filename = sanitize_file_name( $input['imported_file_name'] ?? '' );
     $path     = wp_upload_dir()['basedir'] . '/ayecode-sf-import-temp/' . $this->page_slug . '/' . $filename;
 
     // ... parse $path and import rows ...

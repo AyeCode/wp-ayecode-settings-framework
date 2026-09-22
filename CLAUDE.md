@@ -32,7 +32,7 @@ The framework bootstraps itself in `__construct()` → `init()`, which instantia
 
 **Core classes and their roles:**
 - `Settings_Framework` — abstract base; handles WP hooks, asset enqueueing, AJAX routing, settings save/reset/normalize
-- `Admin_Page` — renders the full admin page HTML shell (header, sidebar, content area) using PHP templates
+- `Admin_Page` — renders the full admin page HTML shell (header, sidebar, content area) using PHP templates. The header's icon/name/title-badge block lives in `src/templates/partials/header-identity.php` and is shared with the wizard header
 - `Ajax_Handler` — handles `save_*` and `reset_*` AJAX actions, delegates to `Field_Manager`
 - `Tool_Ajax_Handler` — handles `asf_tool_action_*` AJAX requests (dashboard widgets, system status, RSS feeds)
 - `Field_Manager` — sanitizes/validates settings on save; builds a flat field map from the nested config
@@ -76,6 +76,8 @@ Key hooks fired by the framework:
 - `ayecode_settings_framework_reset` — action after reset
 - `ayecode_settings_framework_defaults_installed` — action after `install_defaults()`
 - `ayecode_settings_framework_sections_{page_slug}` — filter to inject/modify sections for a specific settings page (receives `$sections`, `$option_name`, `$page_slug`)
+- `ayecode_settings_framework_labels` — filter to brand pages across plugins (receives `$labels`, `$page_slug`)
+- `ayecode_settings_framework_allowed_header_icon_html` — filter for the header icon kses allowlist (receives `$allowed`, `$page_slug`)
 - `asf_execute_tool_{page_slug}` — action for child class to handle custom tool actions
 - `asf_render_content_pane_{page_slug}` — action for child class to handle custom content panes
 

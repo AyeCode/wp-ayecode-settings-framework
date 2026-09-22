@@ -11,8 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit; // Exit if accessed directly.
 }
 
-$plugin_name = $this->framework->get_plugin_name();
-$page_title  = $this->framework->get_page_title();
+$framework = $this->framework;
 ?>
 <header class="asf-header d-flex align-items-center px-4 justify-content-between bg-light-subtle border-bottom py-3 navbar">
 
@@ -20,10 +19,7 @@ $page_title  = $this->framework->get_page_title();
         <button class="navbar-toggler me-2 d-lg-none d-block" type="button" data-bs-toggle="collapse" data-bs-target="#asf-sidebar" aria-expanded="false" aria-controls="asf-sidebar">
             <span class="navbar-toggler-icon"></span>
         </button>
-        <h1 class="h6 mb-0 text-center fw-bold d-flex align-items-center">
-            <?php echo wp_kses_post( $plugin_name ); ?>
-            <span class="badge ms-2 text-info bg-primary-subtle mt-1"><?php echo wp_kses_post( $page_title ); ?></span>
-        </h1>
+        <?php include __DIR__ . '/header-identity.php'; ?>
     </div>
     <div class="d-flex align-items-center">
         <div class="mx-2 animate-scale d-inline-flex">

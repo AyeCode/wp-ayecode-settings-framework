@@ -18,6 +18,47 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 abstract class Setup_Wizard extends Settings_Framework {
 
+	public function __construct() {
+		parent::__construct();
+
+		// The wizard is a full-page takeover, so admin notices from other plugins have
+		// nowhere sensible to go - they stack above the layout and push it down the page.
+		add_action( 'in_admin_header', [ $this, 'suppress_admin_notices' ], 1 );
+	}
+
+	/**
+	 * Removes admin notices on the wizard screen only.
+	 *
+	 * Hooked to 'in_admin_header', which WordPress fires immediately before the four notice
+	 * hooks in admin-header.php, so this runs early enough to stop them being output at all
+	 * rather than hiding them after the fact.
+	 */
+	public function suppress_admin_notices() {
+		if ( ! $this->is_wizard_screen() ) {
+			return;
+		}
+
+		remove_all_actions( 'admin_notices' );
+		remove_all_actions( 'all_admin_notices' );
+		remove_all_actions( 'network_admin_notices' );
+		remove_all_actions( 'user_admin_notices' );
+	}
+
+	/**
+	 * Whether the current request is rendering this wizard.
+	 *
+	 * @return bool
+	 */
+	protected function is_wizard_screen() {
+		if ( ! function_exists( 'get_current_screen' ) ) {
+			return false;
+		}
+
+		$screen = get_current_screen();
+
+		return $screen && ! empty( $this->screen_id ) && $screen->id === $this->screen_id;
+	}
+
 	/**
 	 * Override parent to register wizard page.
 	 * Wizards typically don't need parent_slug as they're standalone experiences.
@@ -25,20 +66,20 @@ abstract class Setup_Wizard extends Settings_Framework {
 	public function add_admin_menu() {
 		$render_callback = [ $this, 'render_wizard_page' ];
 
-		if ( ! empty( $this->parent_slug ) ) {
+		if ( ! empty( $this->get_parent_slug() ) ) {
 			$this->screen_id = add_submenu_page(
-				$this->parent_slug,
-				$this->page_title,
-				$this->menu_title,
-				$this->capability,
+				$this->get_parent_slug(),
+				$this->get_page_title(),
+				$this->get_menu_title(),
+				$this->get_capability(),
 				$this->page_slug,
 				$render_callback
 			);
 		} else {
 			$this->screen_id = add_menu_page(
-				$this->page_title,
-				$this->menu_title,
-				$this->capability,
+				$this->get_page_title(),
+				$this->get_menu_title(),
+				$this->get_capability(),
 				$this->page_slug,
 				$render_callback,
 				$this->menu_icon,
@@ -52,7 +93,7 @@ abstract class Setup_Wizard extends Settings_Framework {
 	 * This replaces the standard admin page rendering.
 	 */
 	public function render_wizard_page() {
-		if ( ! current_user_can( $this->capability ) ) {
+		if ( ! current_user_can( $this->get_capability() ) ) {
 			wp_die( esc_html__( 'You do not have sufficient permissions to access this page.', 'ayecode-connect' ) );
 		}
 
@@ -81,7 +122,7 @@ abstract class Setup_Wizard extends Settings_Framework {
 
 		// Ensure product_name is set (fallback to plugin_name)
 		if ( ! isset( $config['wizard_config']['product_name'] ) ) {
-			$config['wizard_config']['product_name'] = $this->plugin_name;
+			$config['wizard_config']['product_name'] = $this->get_plugin_name();
 		}
 
 		// Add default URLs if not set
@@ -95,6 +136,34 @@ abstract class Setup_Wizard extends Settings_Framework {
 		}
 
 		return $config;
+	}
+
+	/**
+	 * The product name shown in the header.
+	 *
+	 * Wizards may name the product through wizard_config.product_name; everything else falls
+	 * through to the normal label resolution. Overriding the accessor rather than adding a
+	 * wizard-only one lets the shared header partial call get_plugin_name() for both page types.
+	 *
+	 * @return string The product display name.
+	 */
+	public function get_plugin_name() {
+		$config = $this->get_config_raw();
+
+		if ( ! empty( $config['wizard_config']['product_name'] ) ) {
+			return $config['wizard_config']['product_name'];
+		}
+
+		return parent::get_plugin_name();
+	}
+
+	/**
+	 * Alias of get_plugin_name(), kept for wizards that call it directly.
+	 *
+	 * @return string The product display name.
+	 */
+	public function get_wizard_product_name() {
+		return $this->get_plugin_name();
 	}
 
 	/**
@@ -142,6 +211,15 @@ abstract class Setup_Wizard extends Settings_Framework {
 			'skip'             => __( 'Skip', 'ayecode-connect' ),
 			'complete_setup'   => __( 'Complete Setup', 'ayecode-connect' ),
 			'go_to_dashboard'  => __( 'Go to Dashboard', 'ayecode-connect' ),
+
+			// Action buttons / batched tasks. Consumed by the shared action_button renderer.
+			'starting'             => __( 'Starting...', 'ayecode-connect' ),
+			'processing'           => __( 'Processing...', 'ayecode-connect' ),
+			'something_went_wrong' => __( 'Something went wrong. Please try again.', 'ayecode-connect' ),
+			'task_running'         => __( 'Please wait for the current task to finish.', 'ayecode-connect' ),
+			'are_you_sure'         => __( 'Are you sure?', 'ayecode-connect' ),
+			'confirm'              => __( 'Confirm', 'ayecode-connect' ),
+			'cancel'               => __( 'Cancel', 'ayecode-connect' ),
 
 			// Membership step
 			'get_pro_membership'      => __( 'Get Pro Membership', 'ayecode-connect' ),

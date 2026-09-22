@@ -89,7 +89,7 @@ Then switch on the action name:
 
 ```php
 public function handle_tool_action( $tool_action, $post_data ) {
-    // Most list_table / action payloads arrive JSON-encoded under 'data'.
+    // list_table and extension_list_page payloads arrive JSON-encoded under 'data'.
     $data       = json_decode( wp_unslash( $post_data['data'] ?? '{}' ), true );
     $section_id = isset( $post_data['section_id'] ) ? sanitize_text_field( wp_unslash( $post_data['section_id'] ) ) : '';
 
@@ -109,13 +109,25 @@ public function handle_tool_action( $tool_action, $post_data ) {
 
 **`section_id`** is included on every `list_table` request, so a single handler can serve multiple tables on the same page by branching on it.
 
+### Request payload keys
+
+The JSON payload key differs by section type — reading the wrong one silently gives you an empty array:
+
+| Section / field | Payload key | Contents |
+| --- | --- | --- |
+| `action_page`, `tool_page`, `import_page`, `action_button` field | `input_data` | The section's (or button's) field values, keyed by field `id` |
+| `list_table`, `extension_list_page` | `data` | The row being saved, or the section's `api_config` |
+| `dashboard` widgets | `params` | The widget's configured `params` array |
+
+Batched actions additionally post a `step` integer (starting at `0`) — see [action-page.md](action-page.md#progress-multi-step-actions).
+
 For progress-based (multi-step) actions, return `progress` and `next_step` until finished:
 
 ```php
 // Continue:
 wp_send_json_success( array( 'message' => 'Processing...', 'progress' => 45, 'next_step' => 1 ) );
 
-// Final step (omit next_step):
+// Final step — progress must reach 100 to stop the loop:
 wp_send_json_success( array( 'message' => 'Complete!', 'progress' => 100 ) );
 ```
 
@@ -131,6 +143,7 @@ See [custom-page.md](custom-page.md) for details.
 
 ## Related docs
 
+- [../page-setup.md](../page-setup.md) — class properties, header slots and translatable names
 - [../field-types.md](../field-types.md) — every field type and its parameters
 - [../default-settings.md](../default-settings.md) — how defaults are installed and normalized
 - [../wizard-docs.md](../wizard-docs.md) — the `Setup_Wizard` subclass

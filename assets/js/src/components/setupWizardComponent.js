@@ -1,5 +1,7 @@
 // assets/js/src/components/setupWizardComponent.js
 
+import * as actionsSvc from '@/services/actions';
+
 /**
  * Setup Wizard Alpine.js Component
  *
@@ -29,6 +31,7 @@ export default function setupWizardComponent(frameworkConfig) {
 		strings: {},
 		wizardConfig: {},
 		theme: 'light',
+		actionStates: {},
 
 		// --- LIFECYCLE ---
 		init() {
@@ -90,7 +93,30 @@ export default function setupWizardComponent(frameworkConfig) {
 				}
 			});
 
+			// Seed action_button state so batched tool actions work inside wizard steps.
+			this.steps.forEach(step => {
+				step.fields?.forEach(field => actionsSvc.initActionButtonState(this, field));
+			});
+
 			console.log('Wizard Data Initialized:', this.wizardData);
+		},
+
+		// --- ACTION SERVICE CONTRACT ---
+		// Lets the shared actions service drive action_button fields in wizard steps.
+		get frameworkGlobal() {
+			return window.ayecodeWizardFramework || this.config;
+		},
+
+		get actionModel() {
+			return this.wizardData;
+		},
+
+		getActionField(fieldId) {
+			for (const step of this.steps) {
+				const field = step.fields?.find(f => f.id === fieldId);
+				if (field) return field;
+			}
+			return null;
 		},
 
 		// --- COMPUTED ---
@@ -98,8 +124,17 @@ export default function setupWizardComponent(frameworkConfig) {
 			return this.steps[this.currentStepIndex] || null;
 		},
 
+		/**
+		 * True while any action_button on the wizard is mid-run. Navigation is blocked on
+		 * this so a user cannot walk away from a batched job and leave it half finished.
+		 */
+		get isActionRunning() {
+			return actionsSvc.isAnyActionRunning(this);
+		},
+
 		// --- NAVIGATION METHODS ---
 		nextStep() {
+			if (this.isActionRunning) return;
 			if (this.currentStepIndex < this.steps.length - 1) {
 				this.currentStepIndex++;
 				this.scrollToTop();
@@ -107,6 +142,7 @@ export default function setupWizardComponent(frameworkConfig) {
 		},
 
 		prevStep() {
+			if (this.isActionRunning) return;
 			if (this.currentStepIndex > 0) {
 				this.currentStepIndex--;
 				this.scrollToTop();
@@ -270,6 +306,7 @@ export default function setupWizardComponent(frameworkConfig) {
 		 * Complete the wizard and optionally save data
 		 */
 		async completeWizard() {
+			if (this.isActionRunning) return;
 			console.log('Wizard Completed with data:', this.wizardData);
 
 			// Optionally save wizard data via AJAX here
@@ -289,6 +326,26 @@ export default function setupWizardComponent(frameworkConfig) {
 		goToDashboard() {
 			const dashboardUrl = this.wizardConfig.dashboard_url || window.location.origin + '/wp-admin/';
 			window.location.href = dashboardUrl;
+		},
+
+		// --- ACTIONS ---
+
+		/**
+		 * Runs an action_button field through the shared actions service.
+		 */
+		async executeAction(fieldId) {
+			await actionsSvc.executeAction(this, fieldId);
+		},
+
+		/**
+		 * Confirmation wrapper used by action_button fields with 'confirm' => true.
+		 */
+		async handleActionClick(fieldId, needsConfirm, confirmMsg) {
+			if (needsConfirm) {
+				const confirmed = await aui_confirm(confirmMsg || this.strings.are_you_sure || 'Are you sure?', this.strings.confirm || 'Confirm', this.strings.cancel || 'Cancel', true, true);
+				if (!confirmed) return;
+			}
+			await this.executeAction(fieldId);
 		},
 
 		// --- FIELD RENDERING ---

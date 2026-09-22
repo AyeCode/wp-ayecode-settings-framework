@@ -11,6 +11,40 @@ All notable changes to the AyeCode Settings Framework will be documented in this
 - Fixed docs listing unsupported accordion panel 'open' and 'description' parameters - FIXED
 - Added action_button toggle_config to the field types docs - ADDED
 - Fixed docs claiming a `desc` alias for the field `description` key; no such alias exists - FIXED
+- Fixed action_page and import_page docs reading the handler payload from `data`; action-style sections post it as `input_data` - FIXED
+- Added a request payload key table to the section docs covering `input_data`, `data` and `params` - ADDED
+- Fixed multi-step action docs implying that omitting `next_step` ends the loop; `progress` must reach 100 - FIXED
+- Added the tool action handler contract to the action_button field docs - ADDED
+- Added action_button support to Setup_Wizard steps so batched server tasks reuse the existing tool action pipeline - ADDED
+- Added wizard navigation locking while a batched action is running so a job cannot be abandoned mid-run - ADDED
+- Changed the actions service to resolve its localized object, field lookup and data model from the host component so the wizard can share it - CHANGED
+- Added a batched migration step to the wizard example demonstrating the action_button task pattern - ADDED
+- Added a Long-Running Task Steps section to the wizard docs - ADDED
+- Fixed the wizard header not rendering page_title, leaving step titles to name the wizard; it now shows the title badge like the settings header - FIXED
+- Fixed wizard_config.product_name being documented but never rendered; the wizard header now uses it, falling back to plugin_name - FIXED
+- Added a header_icon property so the icon has its own slot instead of being packed into plugin_name - ADDED
+- Added the ayecode_settings_framework_allowed_header_icon_html filter for extending the header icon allowlist - ADDED
+- Removed the hardcoded wand icon from the wizard header; both headers now render header_icon only, with no default - REMOVED
+- Fixed the wizard header page title badge rendering at almost the same size as the title; an absolute font size was overriding the badge's own relative sizing - FIXED
+- Fixed the admin menu reading page_title and menu_title directly while the header used accessors, so overriding a getter only took effect in one place - FIXED
+- Added a get_labels() method as the single place to declare header icon, plugin name, page title and menu title, so translatable labels no longer need a constructor or duplicate property - ADDED
+- Added the ayecode_settings_framework_labels filter so one plugin can brand every page it registers, including pages registered by its addons - ADDED
+- Added get_parent_slug() and get_capability() accessors; both were read as raw properties so they could not be computed or filtered - ADDED
+- Changed all parent_slug and capability read sites to use the accessors - CHANGED
+- Fixed the wizard example declaring its labels twice, as get_labels() and as accessor overrides - FIXED
+- Fixed the README documenting a constructor-argument API the abstract class does not have - FIXED
+- Added a documentation index to the README; docs/dev/ was not linked from anywhere - ADDED
+- Fixed admin notices from other plugins stacking above the wizard and pushing the layout down the page - FIXED
+- Fixed the wizard and settings headers rendering the name and icon differently; both now share a single header-identity partial - FIXED
+- Fixed the wizard header having no h1 element - FIXED
+- Changed Setup_Wizard to resolve wizard_config.product_name through get_plugin_name(); get_wizard_product_name() is now an alias - CHANGED
+- Fixed the wizard card sitting under the header instead of centering; the content area never claimed the height the header left - FIXED
+- Fixed the wizard step indicator being centered in the leftover space rather than the header, so a long product name pushed it off center - FIXED
+- Changed the wizard step indicator to hide below the md breakpoint, where it can no longer shrink to fit - CHANGED
+- Removed dead bg-secondary-subtlex and bg-warning-subtlex classes from the wizard layout - REMOVED
+- Changed the settings header icon spacing from me-2 to me-1 - CHANGED
+- Changed the bundled examples to declare all labels through get_labels() instead of properties - CHANGED
+- Added docs/dev/page-setup.md covering class properties, header slots and translatable names; the wizard docs now point at it instead of duplicating - ADDED
 
 ## [3.0.3-beta] - 2026-05-15
 - Added filters for filtering settings - ADDED

@@ -60,8 +60,9 @@ public function handle_tool_action( $tool_action, $post_data ) {
         return;
     }
 
-    $data = json_decode( wp_unslash( $post_data['data'] ?? '{}' ), true );
-    $url  = esc_url_raw( $data['import_source_url'] ?? '' );
+    // Field values from this page arrive JSON-encoded under 'input_data'.
+    $input = json_decode( wp_unslash( $post_data['input_data'] ?? '{}' ), true );
+    $url   = esc_url_raw( $input['import_source_url'] ?? '' );
 
     // ... do the work ...
 
@@ -71,7 +72,7 @@ public function handle_tool_action( $tool_action, $post_data ) {
 
 ## Progress (multi-step actions)
 
-Return `progress` and `next_step` to keep the action running; the button stays in its processing state and the progress bar advances. Omit `next_step` on the final step to finish:
+Return `progress` and `next_step` to keep the action running; the button stays in its processing state and the progress bar advances. The request posts a `step` integer starting at `0`, and whatever you return as `next_step` comes back as the next request's `step`.
 
 ```php
 // Intermediate step:
@@ -80,6 +81,8 @@ wp_send_json_success( array( 'message' => 'Processing batch 2…', 'progress' =>
 // Final step:
 wp_send_json_success( array( 'message' => 'Done!', 'progress' => 100 ) );
 ```
+
+The loop stops when `progress` reaches `100`, when `next_step` is explicitly `null`, or on `wp_send_json_error()`. **Always return `progress => 100` on the final step** — simply omitting `next_step` while `progress` is still below 100 leaves the loop running and re-requests with an undefined step.
 
 ## Returning generated files
 
