@@ -112,10 +112,14 @@ class Ajax_Handler {
 	 * @return bool True if the request is valid, false otherwise.
 	 */
 	private function verify_request() {
-		// Capability check is now handled by the framework's main `handle_*` methods.
-		// Here, we just check the nonce.
-		$nonce = isset( $_POST['nonce'] ) ? sanitize_text_field($_POST['nonce']) : '';
+		$nonce = isset( $_POST['nonce'] ) ? sanitize_text_field( wp_unslash( $_POST['nonce'] ) ) : '';
 
-		return wp_verify_nonce( $nonce, 'save_' . $this->framework->get_option_name() );
+		if ( ! wp_verify_nonce( $nonce, 'save_' . $this->framework->get_option_name() ) ) {
+			return false;
+		}
+
+		// A valid nonce only proves the request came from our page. The user still has
+		// to hold the capability the page is registered under.
+		return current_user_can( $this->framework->get_capability() );
 	}
 }

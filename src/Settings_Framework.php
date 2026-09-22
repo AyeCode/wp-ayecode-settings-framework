@@ -303,6 +303,17 @@ abstract class Settings_Framework {
 		require_once $base_path . '/Extensions_Manager.php';
 		require_once $base_path . '/System_Status_Handler.php';
 		require_once $base_path . '/Setup_Wizard.php';     // Setup Wizard base class.
+
+		// The tools layer. Registration happens in the host plugin, but the classes
+		// must exist for the legacy bridge below to resolve a page's product.
+		require_once $base_path . '/Tool_Interface.php';
+		require_once $base_path . '/Tool_Request.php';
+		require_once $base_path . '/Tool_Result.php';
+		require_once $base_path . '/Abstract_Tool.php';
+		require_once $base_path . '/Tool_Registry.php';
+		require_once $base_path . '/Tool_Runner.php';
+		require_once $base_path . '/Tool_Rest_Controller.php';
+		require_once $base_path . '/Tool_Cli_Command.php';
 	}
 
 	/**
@@ -440,6 +451,7 @@ abstract class Settings_Framework {
 					'starting' => __( 'Starting...', 'ayecode-connect' ),
 					'something_went_wrong' => __( 'Something went wrong, please refresh and try again.', 'ayecode-connect' ),
 					'processing' => __( 'Processing...', 'ayecode-connect' ),
+					'tool_step_failed' => __( 'The server did not complete this step. It has not been retried, in case the work was already done.', 'ayecode-connect' ),
 					// Forms & uploads
 					'form_saved' => __( 'Form saved!', 'ayecode-connect' ),
 					'file_upload_failed' => __( 'File upload failed.', 'ayecode-connect' ),
@@ -448,6 +460,10 @@ abstract class Settings_Framework {
 				],
 			];
 		}
+
+		// Tools surface: when this page's product exposes a REST namespace, the JS
+		// prefers it and keeps admin-ajax as the fallback transport.
+		$localization_data = array_merge( $localization_data, $this->get_tools_rest_localization() );
 
 		// Output settings data with proper type preservation using wp_json_encode
 		// Note: We use wp_add_inline_script instead of wp_localize_script because
@@ -464,6 +480,38 @@ abstract class Settings_Framework {
 			"document.addEventListener('DOMContentLoaded', function() { document.dispatchEvent(new CustomEvent('ayecode:settings-data-ready')); });",
 			'after'
 		);
+	}
+
+	/**
+	 * The REST endpoint for this page's tools, when its product registered one.
+	 *
+	 * Built from rest_url() so it works on sites with plain permalinks, where the
+	 * REST API answers on the ?rest_route= query string instead.
+	 *
+	 * @return array Empty when the page has no product or the product has no namespace.
+	 */
+	protected function get_tools_rest_localization() {
+		if ( ! class_exists( __NAMESPACE__ . '\\Tool_Registry' ) ) {
+			return [];
+		}
+
+		$product = Tool_Registry::product_for_page( $this->page_slug );
+
+		if ( '' === $product ) {
+			return [];
+		}
+
+		$namespace = (string) Tool_Registry::meta_value( $product, 'rest_namespace', '' );
+
+		if ( '' === $namespace ) {
+			return [];
+		}
+
+		return [
+			'tools_rest_url' => rest_url( trailingslashit( trim( $namespace, '/' ) ) . 'tools/' ),
+			'rest_nonce'     => wp_create_nonce( 'wp_rest' ),
+			'tools_product'  => $product,
+		];
 	}
 
 	public function get_custom_search_links() { return [];}
@@ -700,6 +748,12 @@ abstract class Settings_Framework {
 			wp_die(); // Ensure execution stops
 		}
 
+		// --- Registered Tool Router ---
+		// A product that has registered this page's tools gets the same code path the
+		// REST route and WP-CLI use. Pages with nothing registered fall straight through
+		// to the routers below, so an unmigrated host behaves exactly as it always did.
+		$this->maybe_run_registered_tool( $tool_action );
+
 		// --- Extension Action Router ---
 		$extension_actions = [
 //			'get_extension_data',
@@ -742,6 +796,54 @@ abstract class Settings_Framework {
 		wp_die(); // Final fallback to ensure script termination
 	}
 
+	/**
+	 * Runs the action through the tool registry when this page's product owns a tool
+	 * of that name, and responds. Returns without output when it does not, leaving the
+	 * legacy routers to handle the request.
+	 *
+	 * Nonce and capability have already been checked by the caller.
+	 *
+	 * @param string $tool_action The requested tool action.
+	 *
+	 * @return void
+	 */
+	protected function maybe_run_registered_tool( $tool_action ) {
+		if ( ! class_exists( __NAMESPACE__ . '\\Tool_Registry' ) ) {
+			return;
+		}
+
+		$product = Tool_Registry::product_for_page( $this->page_slug );
+
+		if ( '' === $product || ! Tool_Registry::has( $product, $tool_action ) ) {
+			return;
+		}
+
+		$input = [];
+
+		if ( isset( $_POST['input_data'] ) ) {
+			$decoded = json_decode( wp_unslash( $_POST['input_data'] ), true );
+			$input   = is_array( $decoded ) ? $decoded : [];
+		}
+
+		$step   = isset( $_POST['step'] ) ? absint( $_POST['step'] ) : 0;
+		$run_id = isset( $_POST['run_id'] ) ? sanitize_text_field( wp_unslash( $_POST['run_id'] ) ) : '';
+
+		$result = Tool_Runner::run( $product, $tool_action, $input, $step, $run_id, 'ui', $this->page_slug );
+
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( [
+				'message' => $result->get_error_message(),
+				'code'    => $result->get_error_code(),
+			] );
+		}
+
+		if ( ! $result->is_success() ) {
+			wp_send_json_error( $result->to_array() );
+		}
+
+		wp_send_json_success( $result->to_array() );
+	}
+
 
 	/**
 	 * Handles the initial, temporary upload of a file for an import page.
@@ -756,7 +858,42 @@ abstract class Settings_Framework {
 			wp_send_json_error( [ 'message' => 'No file was uploaded.' ] );
 		}
 
-		$file = $_FILES['import_file'];
+		$stored = self::store_temp_upload( $this->page_slug, $_FILES['import_file'] );
+
+		if ( is_wp_error( $stored ) ) {
+			wp_send_json_error( [ 'message' => $stored->get_error_message() ] );
+		}
+
+		wp_send_json_success( [
+			'filename' => $stored['filename'],
+			'message'  => $stored['message'],
+		] );
+	}
+
+	/**
+	 * Validates a file and moves it into the page's temporary import directory.
+	 *
+	 * Shared by the admin uploader, the REST upload route and the CLI --file flag so
+	 * every surface writes to the same place under the same rules.
+	 *
+	 * @param string $page_slug   The page slug the file belongs to.
+	 * @param array  $file        A $_FILES style array with 'name' and 'tmp_name'.
+	 * @param bool   $is_uploaded True when the file came through an HTTP upload.
+	 *
+	 * @return array|\WP_Error array{filename:string,path:string,url:string,size:int,mime:string,message:string}
+	 */
+	public static function store_temp_upload( string $page_slug, array $file, bool $is_uploaded = true ) {
+		self::define_path_constants();
+
+		$page_slug = sanitize_key( $page_slug );
+
+		if ( empty( $file['tmp_name'] ) || empty( $file['name'] ) ) {
+			return new \WP_Error( 'asf_tool_no_file', __( 'No file was uploaded.', 'ayecode-connect' ), [ 'status' => 400 ] );
+		}
+
+		if ( $is_uploaded && ! is_uploaded_file( $file['tmp_name'] ) ) {
+			return new \WP_Error( 'asf_tool_bad_upload', __( 'The upload could not be verified.', 'ayecode-connect' ), [ 'status' => 400 ] );
+		}
 
 		// Security Check: Validate the file's extension and MIME type against a fixed allowed list.
 		$allowed_mimes = [
@@ -765,17 +902,23 @@ abstract class Settings_Framework {
 		];
 
 		// Temporarily allow JSON uploads for this check only, as it's not a default WordPress MIME type.
-		add_filter( 'upload_mimes', [ $this, 'add_json_mime_type' ] );
+		$add_json = function ( $mimes ) {
+			$mimes['json'] = 'application/json';
+
+			return $mimes;
+		};
+
+		add_filter( 'upload_mimes', $add_json );
 		$file_info = wp_check_filetype_and_ext( $file['tmp_name'], $file['name'], $allowed_mimes );
-		remove_filter( 'upload_mimes', [ $this, 'add_json_mime_type' ] );
+		remove_filter( 'upload_mimes', $add_json );
 
 		// wp_check_filetype_and_ext returns false for both ext and type if the file type is not allowed.
 		if ( false === $file_info['ext'] || false === $file_info['type'] ) {
-			wp_send_json_error( [ 'message' => 'Invalid file type. Only .csv and .json files are allowed.' ] );
+			return new \WP_Error( 'asf_tool_bad_file_type', __( 'Invalid file type. Only .csv and .json files are allowed.', 'ayecode-connect' ), [ 'status' => 400 ] );
 		}
 
 		// Prepare the temporary directory.
-		$upload_dir = AYECODE_SF_IMPORT_TEMP_DIR . $this->page_slug . '/';
+		$upload_dir = AYECODE_SF_IMPORT_TEMP_DIR . $page_slug . '/';
 		if ( ! file_exists( $upload_dir ) ) {
 			wp_mkdir_p( $upload_dir );
 		}
@@ -789,15 +932,20 @@ abstract class Settings_Framework {
 		$new_filename = sanitize_file_name( "{$file_name}_{$hash}.{$file_ext}" );
 		$target_path  = $upload_dir . $new_filename;
 
-		// Move the validated file to the temporary directory.
-		if ( move_uploaded_file( $file['tmp_name'], $target_path ) ) {
-			wp_send_json_success( [
-				'filename'  => $new_filename,
-				'message'   => 'File uploaded successfully. Ready to import.',
-			] );
-		} else {
-			wp_send_json_error( [ 'message' => 'Could not move uploaded file.' ] );
+		$moved = $is_uploaded ? move_uploaded_file( $file['tmp_name'], $target_path ) : copy( $file['tmp_name'], $target_path );
+
+		if ( ! $moved ) {
+			return new \WP_Error( 'asf_tool_move_failed', __( 'Could not move uploaded file.', 'ayecode-connect' ), [ 'status' => 500 ] );
 		}
+
+		return [
+			'filename' => $new_filename,
+			'path'     => $target_path,
+			'url'      => AYECODE_SF_IMPORT_TEMP_URL . $page_slug . '/' . $new_filename,
+			'size'     => (int) filesize( $target_path ),
+			'mime'     => $file_info['type'],
+			'message'  => __( 'File uploaded successfully. Ready to import.', 'ayecode-connect' ),
+		];
 	}
 
 

@@ -554,6 +554,10 @@ public function handle_tool_action( $tool_action, $post_data ) {
 
 For long-running work, return `progress` and `next_step` to run the button in batches — the progress bar under the button advances and the button stays disabled until done. See [Progress (multi-step actions)](sections/action-page.md#progress-multi-step-actions) for the full contract.
 
+**Registered tools:**
+
+If your product registers a tool under the same name as the `ajax_action`, the framework runs that tool instead of firing the hook, and the same button also works over REST and WP-CLI. Nothing in the field config changes. See [tools.md](tools.md).
+
 ---
 
 ## Container Fields

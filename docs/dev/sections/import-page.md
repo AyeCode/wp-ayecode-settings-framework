@@ -26,6 +26,8 @@ The page moves through distinct states, each with its own UI:
 
 Temp files are stored under `{uploads}/ayecode-sf-import-temp/{page_slug}/` and cleaned up daily via WP-Cron. The framework handles the upload/delete endpoints (`asf_temp_file_upload_{page_slug}` / `asf_temp_file_delete_{page_slug}`) for you.
 
+A product that registers its tools gets a REST upload route as well (`POST /{namespace}/tools/upload`) and a `--file` flag on the CLI command. Both write to the same directory under the same validation, so a file staged from any of the three lands in the same place. See [../tools.md](../tools.md).
+
 ## Example
 
 ```php

@@ -714,7 +714,7 @@ class WP_AyeCode_Framework_Demo_Settings extends \AyeCode\SettingsFramework\Sett
         }
 
         // Construct the full path to the temporary file.
-        $file_path = self::AYECODE_SF_IMPORT_TEMP_DIR . $this->page_slug . '/' . $filename;
+        $file_path = AYECODE_SF_IMPORT_TEMP_DIR . $this->page_slug . '/' . $filename;
 
         if ( ! file_exists( $file_path ) ) {
             wp_send_json_error( [ 'message' => 'Error: Imported file not found on server.' ] );

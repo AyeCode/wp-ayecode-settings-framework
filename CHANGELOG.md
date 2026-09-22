@@ -3,6 +3,23 @@
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
 ## [3.0.4-beta] — 2026-TBD
+- Fixed action_page and tool_page always rendering the footer action button; it is hidden when the section declares no ajax_action, so a page built from action_button fields no longer shows a dead button - FIXED
+- Fixed a failed tool step being replayed over admin-ajax after the REST route had already run it, which could duplicate the work; only answers that prove the tool was never dispatched now fall back - FIXED
+- Changed the admin tool transport to be settled up front with one idempotent request, so a blocked REST API is found before any work starts rather than mid-run - CHANGED
+- Added run_id and failed_step to a failed tool step so a stopped run can be resumed instead of restarted - ADDED
+- Added a tools layer so a product registers tool classes once and the framework runs them from the admin UI, a REST route and WP-CLI - ADDED
+- Added Tool_Interface, Abstract_Tool, Tool_Request, Tool_Result, Tool_Registry and Tool_Runner for writing and running tools - ADDED
+- Added per-product REST routes for listing, describing, running and uploading files to tools, on the product's own namespace - ADDED
+- Added a per-product WP-CLI command (wp {command} tool list|describe|run) with argument mapping, file staging and a progress bar - ADDED
+- Added a bridge so an action button or action page whose ajax_action matches a registered tool runs that tool, leaving unregistered actions on the existing hook - ADDED
+- Added server-side run state so batched tools carry their total and returned extras between steps without the client echoing them - ADDED
+- Added a REST transport for tool actions in the admin, with a transparent nonce retry and an automatic fallback to admin-ajax - ADDED
+- Added Tool_Request::get_file_path() to resolve a staged import file safely from any context - ADDED
+- Fixed settings save and reset verifying only the nonce; they now also check the page capability - FIXED
+- Changed the temp import upload to one shared implementation used by the admin uploader, the REST route and the CLI --file flag - CHANGED
+- Added docs/dev/tools.md covering the tool contract, registration, REST routes, WP-CLI and migration - ADDED
+- Fixed the action_page docs documenting generated files as exported_files; the response key the page reads is file - FIXED
+- Fixed the demo settings example reading AYECODE_SF_IMPORT_TEMP_DIR as a class constant, which fatalled the AJAX importer - FIXED
 - Added list_table table_config.can_create flag to hide the Add New button while keeping the edit modal - ADDED
 - Fixed tool_page rendering the standard settings view instead of the action page view - FIXED
 - Split docs/section-types.md into per-type docs under docs/dev/sections/ with detailed examples - CHANGED

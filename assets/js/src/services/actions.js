@@ -1,10 +1,15 @@
 // Init action pages + execute actions/pages + state helpers.
 //
+// Every server call here goes through the tool request service, which picks the
+// product's REST route when there is one and falls back to admin-ajax otherwise.
+//
 // The host component (settings app or setup wizard) supplies a small contract so this
 // service can be shared by both:
 //   ctx.frameworkGlobal   - the localized PHP object (falls back to the settings one)
 //   ctx.getActionField(id)- resolves a field config by id (falls back to ctx.allFields)
 //   ctx.actionModel       - the data model action buttons write toggle state into (falls back to ctx.settings)
+
+import { asfToolRunBatched } from '@/services/toolRequest';
 
 function frameworkGlobal(ctx) {
     return ctx.frameworkGlobal || window.ayecodeSettingsFramework || {};
@@ -94,34 +99,25 @@ export async function executePageAction(ctx) {
 
     const fw = frameworkGlobal(ctx);
 
-    const poll = async (step) => {
-        try {
-            const body = {
-                action: fw.tool_ajax_action,
-                nonce: fw.tool_nonce,
-                tool_action: page.ajax_action,
-                step,
-                input_data: JSON.stringify(input)
-            };
-            const res = await fetch(fw.ajax_url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) });
-            if (!res.ok) throw new Error(`Server responded with status: ${res.status}`);
-            const data = await res.json();
-            state.success = data.success;
-            if (data.data?.message) state.message = data.data.message;
-            const progress = data.data?.progress || 0;
-            if (data.data?.summary) state.summary = data.data.summary;
-            if (page.type === 'import_page') state.processingProgress = progress; else state.progress = progress;
-            if (data.success && data.data?.file) state.exportedFiles.push(data.data.file);
-
-            if (data.success && data.data?.next_step !== null && progress < 100) setTimeout(() => poll(data.data.next_step), 20);
-            else { state.isLoading = false; if (page.type === 'import_page') state.status = 'complete'; }
-        } catch (e) {
-            state.success = false; state.message = 'An error occurred. Please check the console and try again.'; state.isLoading = false;
-            if (page.type === 'import_page') state.status = 'complete';
-            console.error('Page action failed:', e);
-        }
+    const onStep = (res) => {
+        const data = res.data || {};
+        state.success = res.success;
+        if (data.message) state.message = data.message;
+        const progress = data.progress || 0;
+        if (data.summary) state.summary = data.summary;
+        if (page.type === 'import_page') state.processingProgress = progress; else state.progress = progress;
+        if (res.success && data.file) state.exportedFiles.push(data.file);
     };
-    poll(0);
+
+    try {
+        await asfToolRunBatched(page.ajax_action, input, onStep, { fw });
+    } catch (e) {
+        state.success = false; state.message = 'An error occurred. Please check the console and try again.';
+        console.error('Page action failed:', e);
+    } finally {
+        state.isLoading = false;
+        if (page.type === 'import_page') state.status = 'complete';
+    }
 }
 
 export async function executeAction(ctx, fieldId) {
@@ -169,39 +165,28 @@ export async function executeAction(ctx, fieldId) {
 
     const fw = frameworkGlobal(ctx);
 
-    const poll = async (step) => {
-        try {
-            const body = {
-                action: fw.tool_ajax_action,
-                nonce: fw.tool_nonce,
-                tool_action: ajaxAction,
-                step,
-                input_data: JSON.stringify(input)
-            };
-            const res = await fetch(fw.ajax_url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) });
-            if (!res.ok) throw new Error(`Server responded with an error: ${res.status}`);
-            const data = await res.json();
-            state.success = data.success;
-            if (data.data?.message) state.message = data.data.message;
-            if (data.data?.progress) state.progress = data.data.progress;
-
-            if (data.success && data.data?.next_step !== null && data.data?.progress < 100) {
-                setTimeout(() => poll(data.data.next_step), 20);
-            } else {
-                state.isLoading = false;
-                if (data.success && field.toggle_config) {
-                    state.has_dummy_data = !state.has_dummy_data;
-                    const model = actionModel(ctx);
-                    if (model) model[fieldId] = state.has_dummy_data;
-                }
-                if (state.success) {
-                    setTimeout(() => { state.message = ''; state.success = null; }, 8000);
-                }
-            }
-        } catch (e) {
-            state.success = false; state.message = ctx.strings.something_went_wrong; state.isLoading = false;
-            console.error('Action failed:', e);
-        }
+    const onStep = (res) => {
+        const data = res.data || {};
+        state.success = res.success;
+        if (data.message) state.message = data.message;
+        if (data.progress) state.progress = data.progress;
     };
-    poll(0);
+
+    try {
+        const final = await asfToolRunBatched(ajaxAction, input, onStep, { fw });
+
+        if (final.success && field.toggle_config) {
+            state.has_dummy_data = !state.has_dummy_data;
+            const model = actionModel(ctx);
+            if (model) model[fieldId] = state.has_dummy_data;
+        }
+        if (final.success) {
+            setTimeout(() => { state.message = ''; state.success = null; }, 8000);
+        }
+    } catch (e) {
+        state.success = false; state.message = ctx.strings.something_went_wrong;
+        console.error('Action failed:', e);
+    } finally {
+        state.isLoading = false;
+    }
 }
