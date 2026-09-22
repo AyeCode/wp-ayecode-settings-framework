@@ -10,6 +10,7 @@ A modern WordPress settings framework with Alpine.js and Bootstrap 5, designed f
 - 📱 **Mobile Responsive** - Works perfectly on all devices
 - 🎛️ **Rich Field Types** - Text, toggles, colors, selects, and more
 - 🔘 **Action Buttons** - AJAX buttons with confirmation dialogs and progress tracking
+- 🛠️ **Tools** - Write a job once, run it from the admin UI, a REST route and WP-CLI
 - ♻️ **Built-in Reset** - One-line reset to defaults functionality
 - 🔒 **Secure** - Built-in validation and sanitization
 - 🌐 **Translation Ready** - Full i18n support
@@ -29,6 +30,7 @@ composer require ayecode//wp-ayecode-settings-framework/
 - [Section types](docs/dev/sections/README.md) — settings, action, import, list table, dashboard, form builder, extensions
 - [Field types](docs/dev/field-types.md) — every field type and its parameters
 - [Setup wizards](docs/dev/wizard-docs.md) — full-page multi-step flows
+- [Tools](docs/dev/tools.md) — one class per job, run from the admin UI, REST and WP-CLI
 - [Default settings](docs/dev/default-settings.md) — installing defaults on activation
 
 Working examples for each of these live in [`examples/`](examples/).

@@ -517,6 +517,14 @@ so **always return `progress => 100` on the final batch**. See
 [Progress (multi-step actions)](sections/action-page.md#progress-multi-step-actions) for the
 full contract.
 
+### Migrations worth running headlessly
+
+A migration is usually the one job a site owner wants to run somewhere other than a browser
+tab: over SSH on a big site, or as part of a deploy. Register it as a **tool** instead of
+hooking `asf_execute_tool_`, and the same class backs the wizard step, a REST route and
+`wp {command} tool run <id>`, with the framework carrying the batch state between steps.
+The step config above does not change; only the handler moves. See [tools.md](tools.md).
+
 ### Navigation locking
 
 While any action button on the wizard is mid-run, **Back**, **Continue** and **Complete Setup**

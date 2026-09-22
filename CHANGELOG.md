@@ -18,6 +18,7 @@ All notable changes to the AyeCode Settings Framework will be documented in this
 - Fixed settings save and reset verifying only the nonce; they now also check the page capability - FIXED
 - Changed the temp import upload to one shared implementation used by the admin uploader, the REST route and the CLI --file flag - CHANGED
 - Added docs/dev/tools.md covering the tool contract, registration, REST routes, WP-CLI and migration - ADDED
+- Added tools references to the README, the page setup docs and the wizard task step docs, and recorded the tools layer and the no-replay transport rule in CLAUDE.md - ADDED
 - Fixed the action_page docs documenting generated files as exported_files; the response key the page reads is file - FIXED
 - Fixed the demo settings example reading AYECODE_SF_IMPORT_TEMP_DIR as a class constant, which fatalled the AJAX importer - FIXED
 - Added list_table table_config.can_create flag to hide the Add New button while keeping the edit modal - ADDED

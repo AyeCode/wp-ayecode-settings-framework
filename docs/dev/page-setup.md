@@ -239,4 +239,5 @@ when they live in the same one.
 - [Section types](sections/README.md) — the page types available inside `get_config()`
 - [Field types](field-types.md) — fields available inside sections
 - [Setup wizards](wizard-docs.md) — full-page multi-step flows
+- [Tools](tools.md) — backing an action with a class that also runs over REST and WP-CLI
 - [Default settings](default-settings.md) — installing defaults on activation
