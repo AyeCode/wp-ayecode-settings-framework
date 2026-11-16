@@ -10,10 +10,12 @@ Identical to [`action_page`](action-page.md#parameters):
 
 - All [common parameters](README.md#common-section-parameters)
 - **`type`** => `'tool_page'` (required)
-- **`button_text`** (string, required)
+- **`ajax_action`** (string, required for a page-level action)
+- **`button_text`** (string, required with `ajax_action`)
 - **`button_class`** (string, optional) — default `'btn-primary'`
-- **`ajax_action`** (string, required)
 - **`fields`** (array, optional)
+
+A `tool_page` made of several independent jobs can leave `ajax_action` and `button_text` off entirely and put an `action_button` field on each job instead — the footer button is then not rendered. See [Pages with no page-level action](action-page.md#pages-with-no-page-level-action).
 
 ## Example
 

@@ -16,11 +16,26 @@ class AyeCode_Wizard_Example extends \AyeCode\SettingsFramework\Setup_Wizard {
 
 	protected $option_name   = 'ayecode_wizard_demo_settings';
 	protected $page_slug     = 'ayecode-setup-wizard';
-	protected $plugin_name   = 'GeoDirectory';
-	protected $page_title    = 'Setup Wizard';
-	protected $menu_title    = 'Setup Wizard';
 	protected $menu_icon     = 'dashicons-welcome-learn-more';
 	protected $menu_position = 32;
+
+	/**
+	 * Header and admin menu labels, declared once. Called on 'admin_menu', so __() is safe.
+	 */
+	protected function get_labels() {
+		return [
+			'header_icon' => '<span class="fa-stack fa-1x"><i class="fas fa-circle fa-stack-2x text-primary-subtle"></i><i class="fas fa-wand-magic-sparkles fa-stack-1x text-primary"></i></span>',
+			'plugin_name' => __( 'GeoDirectory', 'ayecode-connect' ),
+			'page_title'  => __( 'Setup Wizard', 'ayecode-connect' ),
+			'menu_title'  => __( 'Setup Wizard', 'ayecode-connect' ),
+		];
+	}
+
+	public function __construct() {
+		parent::__construct();
+
+		add_action( 'asf_execute_tool_' . $this->page_slug, [ $this, 'run_demo_migration' ], 10, 2 );
+	}
 
 	/**
 	 * Override to specify the domain for membership license checks.
@@ -270,6 +285,32 @@ class AyeCode_Wizard_Example extends \AyeCode\SettingsFramework\Setup_Wizard {
 					],
 				],
 
+				// Step 5: Batched server work. An action_button field runs the job in
+				// batches via the tool AJAX endpoint; navigation locks until it finishes.
+				[
+					'id'          => 'migrate',
+					'title'       => __( 'Migrate Your Data', 'ayecode-connect' ),
+					'description' => __( 'Move your existing records into the new storage format.', 'ayecode-connect' ),
+					'icon'        => '🚚',
+					'fields'      => [
+						[
+							// Carries a fixed value through to the handler as part of input_data.
+							'id'      => 'migration_type',
+							'type'    => 'hidden',
+							'default' => 'demo_records',
+						],
+						[
+							'id'           => 'run_demo_migration',
+							'type'         => 'action_button',
+							'label'        => __( 'Records', 'ayecode-connect' ),
+							'description'  => __( 'Processes records in batches of 100.', 'ayecode-connect' ),
+							'button_text'  => __( 'Start Migration', 'ayecode-connect' ),
+							'button_class' => 'btn-primary',
+							'ajax_action'  => 'demo_wizard_migration',
+						],
+					],
+				],
+
 				// Example: Step visible only to paid users
 				[
 					'id'            => 'premium_addons',
@@ -341,6 +382,44 @@ class AyeCode_Wizard_Example extends \AyeCode\SettingsFramework\Setup_Wizard {
 				'view_all_url'   => 'https://wpgeodirectory.com/downloads/',
 			],
 		];
+	}
+
+	/**
+	 * Demonstrates the batched tool action contract used by action_button fields.
+	 * The framework has already verified the nonce and capability before this runs.
+	 *
+	 * @param string $tool_action The requested tool action.
+	 * @param array  $post_data   The raw $_POST data.
+	 */
+	public function run_demo_migration( $tool_action, $post_data ) {
+		if ( 'demo_wizard_migration' !== $tool_action ) {
+			return;
+		}
+
+		$step  = isset( $post_data['step'] ) ? absint( $post_data['step'] ) : 0;
+		$input = isset( $post_data['input_data'] ) ? json_decode( wp_unslash( $post_data['input_data'] ), true ) : [];
+		$type  = isset( $input['migration_type'] ) ? sanitize_key( $input['migration_type'] ) : '';
+
+		// Stand-in for real work; a live migration would process a slice here.
+		$per_batch = 100;
+		$total     = 450;
+		$processed = min( ( $step + 1 ) * $per_batch, $total );
+		$progress  = (int) floor( ( $processed / $total ) * 100 );
+
+		if ( $processed >= $total ) {
+			wp_send_json_success( [
+				/* translators: 1: number of records migrated, 2: migration type. */
+				'message'  => sprintf( __( 'Migrated %1$d %2$s records.', 'ayecode-connect' ), $total, $type ),
+				'progress' => 100,
+			] );
+		}
+
+		wp_send_json_success( [
+			/* translators: 1: records processed so far, 2: total records. */
+			'message'   => sprintf( __( 'Migrating %1$d of %2$d...', 'ayecode-connect' ), $processed, $total ),
+			'progress'  => $progress,
+			'next_step' => $step + 1,
+		] );
 	}
 
 	/**

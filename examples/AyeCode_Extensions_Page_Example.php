@@ -13,11 +13,20 @@ class AyeCode_Extensions_Page_Example extends \AyeCode\SettingsFramework\Setting
 
 	protected $option_name   = 'ayecode_extensions_page_settings';
 	protected $page_slug     = 'ayecode-extensions';
-	protected $plugin_name   = 'My Awesome Plugin';
-	protected $menu_title    = 'Extensions';
-	protected $page_title    = 'Extensions';
 	protected $menu_icon     = 'dashicons-star-filled';
 	protected $menu_position = 31;
+
+	/**
+	 * Header and admin menu labels, declared once. Called on 'admin_menu', so __() is safe.
+	 */
+	protected function get_labels() {
+		return [
+			'header_icon' => '<span class="fa-stack fa-1x"><i class="fas fa-circle fa-stack-2x text-primary-subtle"></i><i class="fas fa-puzzle-piece fa-stack-1x text-primary"></i></span>',
+			'plugin_name' => __( 'My Awesome Plugin', 'ayecode-connect' ),
+			'page_title'  => __( 'Extensions', 'ayecode-connect' ),
+			'menu_title'  => __( 'Extensions', 'ayecode-connect' ),
+		];
+	}
 
 	public function __construct() {
 		parent::__construct();

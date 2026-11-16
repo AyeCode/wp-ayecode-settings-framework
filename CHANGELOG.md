@@ -3,6 +3,24 @@
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
 ## [3.0.4-beta] — 2026-TBD
+- Fixed action_page and tool_page always rendering the footer action button; it is hidden when the section declares no ajax_action, so a page built from action_button fields no longer shows a dead button - FIXED
+- Fixed a failed tool step being replayed over admin-ajax after the REST route had already run it, which could duplicate the work; only answers that prove the tool was never dispatched now fall back - FIXED
+- Changed the admin tool transport to be settled up front with one idempotent request, so a blocked REST API is found before any work starts rather than mid-run - CHANGED
+- Added run_id and failed_step to a failed tool step so a stopped run can be resumed instead of restarted - ADDED
+- Added a tools layer so a product registers tool classes once and the framework runs them from the admin UI, a REST route and WP-CLI - ADDED
+- Added Tool_Interface, Abstract_Tool, Tool_Request, Tool_Result, Tool_Registry and Tool_Runner for writing and running tools - ADDED
+- Added per-product REST routes for listing, describing, running and uploading files to tools, on the product's own namespace - ADDED
+- Added a per-product WP-CLI command (wp {command} tool list|describe|run) with argument mapping, file staging and a progress bar - ADDED
+- Added a bridge so an action button or action page whose ajax_action matches a registered tool runs that tool, leaving unregistered actions on the existing hook - ADDED
+- Added server-side run state so batched tools carry their total and returned extras between steps without the client echoing them - ADDED
+- Added a REST transport for tool actions in the admin, with a transparent nonce retry and an automatic fallback to admin-ajax - ADDED
+- Added Tool_Request::get_file_path() to resolve a staged import file safely from any context - ADDED
+- Fixed settings save and reset verifying only the nonce; they now also check the page capability - FIXED
+- Changed the temp import upload to one shared implementation used by the admin uploader, the REST route and the CLI --file flag - CHANGED
+- Added docs/dev/tools.md covering the tool contract, registration, REST routes, WP-CLI and migration - ADDED
+- Added tools references to the README, the page setup docs and the wizard task step docs, and recorded the tools layer and the no-replay transport rule in CLAUDE.md - ADDED
+- Fixed the action_page docs documenting generated files as exported_files; the response key the page reads is file - FIXED
+- Fixed the demo settings example reading AYECODE_SF_IMPORT_TEMP_DIR as a class constant, which fatalled the AJAX importer - FIXED
 - Added list_table table_config.can_create flag to hide the Add New button while keeping the edit modal - ADDED
 - Fixed tool_page rendering the standard settings view instead of the action page view - FIXED
 - Split docs/section-types.md into per-type docs under docs/dev/sections/ with detailed examples - CHANGED
@@ -11,6 +29,40 @@ All notable changes to the AyeCode Settings Framework will be documented in this
 - Fixed docs listing unsupported accordion panel 'open' and 'description' parameters - FIXED
 - Added action_button toggle_config to the field types docs - ADDED
 - Fixed docs claiming a `desc` alias for the field `description` key; no such alias exists - FIXED
+- Fixed action_page and import_page docs reading the handler payload from `data`; action-style sections post it as `input_data` - FIXED
+- Added a request payload key table to the section docs covering `input_data`, `data` and `params` - ADDED
+- Fixed multi-step action docs implying that omitting `next_step` ends the loop; `progress` must reach 100 - FIXED
+- Added the tool action handler contract to the action_button field docs - ADDED
+- Added action_button support to Setup_Wizard steps so batched server tasks reuse the existing tool action pipeline - ADDED
+- Added wizard navigation locking while a batched action is running so a job cannot be abandoned mid-run - ADDED
+- Changed the actions service to resolve its localized object, field lookup and data model from the host component so the wizard can share it - CHANGED
+- Added a batched migration step to the wizard example demonstrating the action_button task pattern - ADDED
+- Added a Long-Running Task Steps section to the wizard docs - ADDED
+- Fixed the wizard header not rendering page_title, leaving step titles to name the wizard; it now shows the title badge like the settings header - FIXED
+- Fixed wizard_config.product_name being documented but never rendered; the wizard header now uses it, falling back to plugin_name - FIXED
+- Added a header_icon property so the icon has its own slot instead of being packed into plugin_name - ADDED
+- Added the ayecode_settings_framework_allowed_header_icon_html filter for extending the header icon allowlist - ADDED
+- Removed the hardcoded wand icon from the wizard header; both headers now render header_icon only, with no default - REMOVED
+- Fixed the wizard header page title badge rendering at almost the same size as the title; an absolute font size was overriding the badge's own relative sizing - FIXED
+- Fixed the admin menu reading page_title and menu_title directly while the header used accessors, so overriding a getter only took effect in one place - FIXED
+- Added a get_labels() method as the single place to declare header icon, plugin name, page title and menu title, so translatable labels no longer need a constructor or duplicate property - ADDED
+- Added the ayecode_settings_framework_labels filter so one plugin can brand every page it registers, including pages registered by its addons - ADDED
+- Added get_parent_slug() and get_capability() accessors; both were read as raw properties so they could not be computed or filtered - ADDED
+- Changed all parent_slug and capability read sites to use the accessors - CHANGED
+- Fixed the wizard example declaring its labels twice, as get_labels() and as accessor overrides - FIXED
+- Fixed the README documenting a constructor-argument API the abstract class does not have - FIXED
+- Added a documentation index to the README; docs/dev/ was not linked from anywhere - ADDED
+- Fixed admin notices from other plugins stacking above the wizard and pushing the layout down the page - FIXED
+- Fixed the wizard and settings headers rendering the name and icon differently; both now share a single header-identity partial - FIXED
+- Fixed the wizard header having no h1 element - FIXED
+- Changed Setup_Wizard to resolve wizard_config.product_name through get_plugin_name(); get_wizard_product_name() is now an alias - CHANGED
+- Fixed the wizard card sitting under the header instead of centering; the content area never claimed the height the header left - FIXED
+- Fixed the wizard step indicator being centered in the leftover space rather than the header, so a long product name pushed it off center - FIXED
+- Changed the wizard step indicator to hide below the md breakpoint, where it can no longer shrink to fit - CHANGED
+- Removed dead bg-secondary-subtlex and bg-warning-subtlex classes from the wizard layout - REMOVED
+- Changed the settings header icon spacing from me-2 to me-1 - CHANGED
+- Changed the bundled examples to declare all labels through get_labels() instead of properties - CHANGED
+- Added docs/dev/page-setup.md covering class properties, header slots and translatable names; the wizard docs now point at it instead of duplicating - ADDED
 
 ## [3.0.3-beta] - 2026-05-15
 - Added filters for filtering settings - ADDED

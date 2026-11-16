@@ -26,6 +26,8 @@ The page moves through distinct states, each with its own UI:
 
 Temp files are stored under `{uploads}/ayecode-sf-import-temp/{page_slug}/` and cleaned up daily via WP-Cron. The framework handles the upload/delete endpoints (`asf_temp_file_upload_{page_slug}` / `asf_temp_file_delete_{page_slug}`) for you.
 
+A product that registers its tools gets a REST upload route as well (`POST /{namespace}/tools/upload`) and a `--file` flag on the CLI command. Both write to the same directory under the same validation, so a file staged from any of the three lands in the same place. See [../tools.md](../tools.md).
+
 ## Example
 
 ```php
@@ -66,8 +68,9 @@ public function handle_tool_action( $tool_action, $post_data ) {
         return;
     }
 
-    $data     = json_decode( wp_unslash( $post_data['data'] ?? '{}' ), true );
-    $filename = sanitize_file_name( $data['imported_file_name'] ?? '' );
+    // Field values from this page arrive JSON-encoded under 'input_data'.
+    $input    = json_decode( wp_unslash( $post_data['input_data'] ?? '{}' ), true );
+    $filename = sanitize_file_name( $input['imported_file_name'] ?? '' );
     $path     = wp_upload_dir()['basedir'] . '/ayecode-sf-import-temp/' . $this->page_slug . '/' . $filename;
 
     // ... parse $path and import rows ...

@@ -533,6 +533,31 @@ AJAX action button with progress tracking and optional confirmation dialog.
 
 > **Note:** The `reset_settings` ajax_action is a built-in handler that automatically resets all settings to their defaults. No custom PHP handler needed.
 
+**Handler:**
+
+The `ajax_action` is a *tool action*, routed to `asf_execute_tool_{page_slug}`. The framework has already verified the nonce and `current_user_can( $capability )` before your handler runs. Sibling input values from the same card arrive JSON-encoded under `input_data`, keyed by field `id`:
+
+```php
+add_action( 'asf_execute_tool_' . $this->page_slug, array( $this, 'handle_tool_action' ), 10, 2 );
+
+public function handle_tool_action( $tool_action, $post_data ) {
+    if ( 'clear_cache_action' !== $tool_action ) {
+        return;
+    }
+
+    $step  = isset( $post_data['step'] ) ? absint( $post_data['step'] ) : 0;
+    $input = json_decode( wp_unslash( $post_data['input_data'] ?? '{}' ), true );
+
+    wp_send_json_success( array( 'message' => __( 'Cache cleared.', 'ayecode-connect' ), 'progress' => 100 ) );
+}
+```
+
+For long-running work, return `progress` and `next_step` to run the button in batches — the progress bar under the button advances and the button stays disabled until done. See [Progress (multi-step actions)](sections/action-page.md#progress-multi-step-actions) for the full contract.
+
+**Registered tools:**
+
+If your product registers a tool under the same name as the `ajax_action`, the framework runs that tool instead of firing the hook, and the same button also works over REST and WP-CLI. Nothing in the field config changes. See [tools.md](tools.md).
+
 ---
 
 ## Container Fields

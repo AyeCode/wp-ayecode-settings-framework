@@ -18,9 +18,6 @@ class WP_AyeCode_Framework_Demo_Settings extends \AyeCode\SettingsFramework\Sett
     // Define the properties to configure the admin page.
     protected $option_name   = 'ayecode_framework_demo_settings';
     protected $page_slug     = 'ayecode-framework-demo';
-    protected $plugin_name   = 'AyeCode Settings Framework Demo';
-    protected $menu_title    = 'Settings Demo';
-    protected $page_title    = 'Settings Framework Demo';
     protected $menu_icon     = 'dashicons-admin-generic';
     protected $menu_position = 30;
 
@@ -34,6 +31,19 @@ class WP_AyeCode_Framework_Demo_Settings extends \AyeCode\SettingsFramework\Sett
         // The hooks are dynamic based on the page_slug.
         add_action( 'asf_execute_tool_' . $this->page_slug, [ $this, 'handle_demo_tool_action' ], 10, 2 );
         add_action( 'asf_render_content_pane_' . $this->page_slug, [ $this, 'handle_demo_content_pane' ], 10, 1 );
+    }
+
+    /**
+     * Everything the user sees in the header and the admin menu, declared once.
+     * Called on 'admin_menu', so __() is safe here.
+     */
+    protected function get_labels() {
+        return [
+            'header_icon' => '<span class="fa-stack fa-1x"><i class="fas fa-circle fa-stack-2x text-primary-subtle"></i><i class="fas fa-sliders fa-stack-1x text-primary"></i></span>',
+            'plugin_name' => __( 'AyeCode Settings Framework Demo', 'ayecode-connect' ),
+            'page_title'  => __( 'Settings Framework Demo', 'ayecode-connect' ),
+            'menu_title'  => __( 'Settings Demo', 'ayecode-connect' ),
+        ];
     }
 
     /**
@@ -704,7 +714,7 @@ class WP_AyeCode_Framework_Demo_Settings extends \AyeCode\SettingsFramework\Sett
         }
 
         // Construct the full path to the temporary file.
-        $file_path = self::AYECODE_SF_IMPORT_TEMP_DIR . $this->page_slug . '/' . $filename;
+        $file_path = AYECODE_SF_IMPORT_TEMP_DIR . $this->page_slug . '/' . $filename;
 
         if ( ! file_exists( $file_path ) ) {
             wp_send_json_error( [ 'message' => 'Error: Imported file not found on server.' ] );

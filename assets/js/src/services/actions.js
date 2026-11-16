@@ -1,4 +1,44 @@
-// Init action pages + execute actions/pages + state helpers (unchanged)
+// Init action pages + execute actions/pages + state helpers.
+//
+// Every server call here goes through the tool request service, which picks the
+// product's REST route when there is one and falls back to admin-ajax otherwise.
+//
+// The host component (settings app or setup wizard) supplies a small contract so this
+// service can be shared by both:
+//   ctx.frameworkGlobal   - the localized PHP object (falls back to the settings one)
+//   ctx.getActionField(id)- resolves a field config by id (falls back to ctx.allFields)
+//   ctx.actionModel       - the data model action buttons write toggle state into (falls back to ctx.settings)
+
+import { asfToolRunBatched } from '@/services/toolRequest';
+
+function frameworkGlobal(ctx) {
+    return ctx.frameworkGlobal || window.ayecodeSettingsFramework || {};
+}
+
+function findActionField(ctx, fieldId) {
+    if (typeof ctx.getActionField === 'function') return ctx.getActionField(fieldId);
+    const item = ctx.allFields?.find(f => f.type === 'field' && f.field.id === fieldId);
+    return item ? item.field : null;
+}
+
+function actionModel(ctx) {
+    return ctx.actionModel || ctx.settings;
+}
+
+// Builds the initial state for a single action_button field. Shared so the wizard
+// can seed its own steps without duplicating the shape.
+export function initActionButtonState(ctx, field) {
+    if (!field || field.type !== 'action_button') return;
+    if (field.toggle_config) {
+        const initialState = field.has_dummy_data || false;
+        ctx.actionStates[field.id] = { has_dummy_data: initialState, isLoading: false, message: '', progress: 0, success: null };
+        const model = actionModel(ctx);
+        if (model) model[field.id] = initialState;
+    } else {
+        ctx.actionStates[field.id] = { isLoading: false, message: '', progress: 0, success: null };
+    }
+}
+
 export function initActionPages(ctx) {
     const initPage = (page) => {
         if (page.type === 'action_page' || page.type === 'import_page' || page.type === 'tool_page') initializeActionPageData(ctx, page);
@@ -9,15 +49,7 @@ export function initActionPages(ctx) {
     });
     // pre-init action_button field states
     ctx.allFields.forEach(item => {
-        if (item.type === 'field' && item.field.type === 'action_button') {
-            if (item.field.toggle_config) {
-                const initialState = item.field.has_dummy_data || false;
-                ctx.actionStates[item.field.id] = { has_dummy_data: initialState, isLoading: false, message: '', progress: 0, success: null };
-                ctx.settings[item.field.id] = initialState;
-            } else {
-                ctx.actionStates[item.field.id] = { isLoading: false, message: '', progress: 0, success: null };
-            }
-        }
+        if (item.type === 'field') initActionButtonState(ctx, item.field);
     });
 }
 
@@ -65,41 +97,34 @@ export async function executePageAction(ctx) {
         if (ps?.uploadedFilename) input.import_filename = ps.uploadedFilename;
     }
 
-    const poll = async (step) => {
-        try {
-            const body = {
-                action: window.ayecodeSettingsFramework.tool_ajax_action,
-                nonce: window.ayecodeSettingsFramework.tool_nonce,
-                tool_action: page.ajax_action,
-                step,
-                input_data: JSON.stringify(input)
-            };
-            const res = await fetch(window.ayecodeSettingsFramework.ajax_url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) });
-            if (!res.ok) throw new Error(`Server responded with status: ${res.status}`);
-            const data = await res.json();
-            state.success = data.success;
-            if (data.data?.message) state.message = data.data.message;
-            const progress = data.data?.progress || 0;
-            if (data.data?.summary) state.summary = data.data.summary;
-            if (page.type === 'import_page') state.processingProgress = progress; else state.progress = progress;
-            if (data.success && data.data?.file) state.exportedFiles.push(data.data.file);
+    const fw = frameworkGlobal(ctx);
 
-            if (data.success && data.data?.next_step !== null && progress < 100) setTimeout(() => poll(data.data.next_step), 20);
-            else { state.isLoading = false; if (page.type === 'import_page') state.status = 'complete'; }
-        } catch (e) {
-            state.success = false; state.message = 'An error occurred. Please check the console and try again.'; state.isLoading = false;
-            if (page.type === 'import_page') state.status = 'complete';
-            console.error('Page action failed:', e);
-        }
+    const onStep = (res) => {
+        const data = res.data || {};
+        state.success = res.success;
+        if (data.message) state.message = data.message;
+        const progress = data.progress || 0;
+        if (data.summary) state.summary = data.summary;
+        if (page.type === 'import_page') state.processingProgress = progress; else state.progress = progress;
+        if (res.success && data.file) state.exportedFiles.push(data.file);
     };
-    poll(0);
+
+    try {
+        await asfToolRunBatched(page.ajax_action, input, onStep, { fw });
+    } catch (e) {
+        state.success = false; state.message = 'An error occurred. Please check the console and try again.';
+        console.error('Page action failed:', e);
+    } finally {
+        state.isLoading = false;
+        if (page.type === 'import_page') state.status = 'complete';
+    }
 }
 
 export async function executeAction(ctx, fieldId) {
-    const item = ctx.allFields.find(f => f.type === 'field' && f.field.id === fieldId);
-    if (!item) { console.error('Action button configuration not found for:', fieldId); return; }
-    const field = item.field;
+    const field = findActionField(ctx, fieldId);
+    if (!field) { console.error('Action button configuration not found for:', fieldId); return; }
     const state = ctx.actionStates[fieldId];
+    if (!state) { console.error('Action button state not initialized for:', fieldId); return; }
 
     let ajaxAction;
     if (field.toggle_config) {
@@ -109,8 +134,8 @@ export async function executeAction(ctx, fieldId) {
     }
     if (!ajaxAction) { console.error('No ajax_action defined for:', fieldId); return; }
 
-    // Special case: reset_settings uses the built-in handler
-    if (ajaxAction === 'reset_settings') {
+    // Special case: reset_settings uses the built-in handler (settings pages only).
+    if (ajaxAction === 'reset_settings' && typeof ctx.resetSettings === 'function') {
         state.isLoading = true; state.message = ''; state.progress = 0; state.success = null;
         const success = await ctx.resetSettings();
         state.isLoading = false;
@@ -126,7 +151,9 @@ export async function executeAction(ctx, fieldId) {
 
     const input = {};
     const buttonEl = document.getElementById(fieldId);
-    let container = buttonEl?.closest?.('.card-body') || ctx.$refs['action_container_' + fieldId] || null;
+    // [data-asf-step] lets the wizard scope collection to the visible step, since every
+    // step stays in the DOM and a bare .card-body lookup would scoop up all of them.
+    let container = buttonEl?.closest?.('[data-asf-step]') || buttonEl?.closest?.('.card-body') || ctx.$refs?.['action_container_' + fieldId] || null;
     if (container) {
         const inputs = container.querySelectorAll('input, select, textarea');
         inputs.forEach(el => {
@@ -136,38 +163,30 @@ export async function executeAction(ctx, fieldId) {
         });
     }
 
-    const poll = async (step) => {
-        try {
-            const body = {
-                action: window.ayecodeSettingsFramework.tool_ajax_action,
-                nonce: window.ayecodeSettingsFramework.tool_nonce,
-                tool_action: ajaxAction,
-                step,
-                input_data: JSON.stringify(input)
-            };
-            const res = await fetch(window.ayecodeSettingsFramework.ajax_url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) });
-            if (!res.ok) throw new Error(`Server responded with an error: ${res.status}`);
-            const data = await res.json();
-            state.success = data.success;
-            if (data.data?.message) state.message = data.data.message;
-            if (data.data?.progress) state.progress = data.data.progress;
+    const fw = frameworkGlobal(ctx);
 
-            if (data.success && data.data?.next_step !== null && data.data?.progress < 100) {
-                setTimeout(() => poll(data.data.next_step), 20);
-            } else {
-                state.isLoading = false;
-                if (data.success && field.toggle_config) {
-                    state.has_dummy_data = !state.has_dummy_data;
-                    ctx.settings[fieldId] = state.has_dummy_data;
-                }
-                if (state.success) {
-                    setTimeout(() => { state.message = ''; state.success = null; }, 8000);
-                }
-            }
-        } catch (e) {
-            state.success = false; state.message = ctx.strings.something_went_wrong; state.isLoading = false;
-            console.error('Action failed:', e);
-        }
+    const onStep = (res) => {
+        const data = res.data || {};
+        state.success = res.success;
+        if (data.message) state.message = data.message;
+        if (data.progress) state.progress = data.progress;
     };
-    poll(0);
+
+    try {
+        const final = await asfToolRunBatched(ajaxAction, input, onStep, { fw });
+
+        if (final.success && field.toggle_config) {
+            state.has_dummy_data = !state.has_dummy_data;
+            const model = actionModel(ctx);
+            if (model) model[fieldId] = state.has_dummy_data;
+        }
+        if (final.success) {
+            setTimeout(() => { state.message = ''; state.success = null; }, 8000);
+        }
+    } catch (e) {
+        state.success = false; state.message = ctx.strings.something_went_wrong;
+        console.error('Action failed:', e);
+    } finally {
+        state.isLoading = false;
+    }
 }

@@ -20,7 +20,9 @@ if ( ! defined( 'ABSPATH' ) ) {
     <template x-for="(field, index) in activePageConfig.fields" :key="field.id || index">
         <div :class="field.type === 'hidden' ? '' : 'py-4'" x-show="shouldShowField(field)" x-transition x-cloak x-html="renderField(field)"></div>
     </template>
-    <div class="pt-4 mt-4 border-top">
+    <?php // Only a page-level action gets the footer. A page whose actions all live on
+    // action_button fields has no ajax_action, and the button would do nothing. ?>
+    <div class="pt-4 mt-4 border-top" x-show="activePageConfig.ajax_action" x-cloak>
         <div class="d-flex align-items-center justify-content-end">
             <div class="me-3" x-show="actionStates[activePageConfig.id]?.message" x-cloak>
                 <span :class="actionStates[activePageConfig.id]?.success ? 'text-success' : 'text-danger'" x-text="actionStates[activePageConfig.id]?.message"></span>

@@ -25,11 +25,20 @@ class Simple_Settings_Example extends \AyeCode\SettingsFramework\Settings_Framew
 	// Basic configuration properties
 	protected $option_name   = 'simple_example_settings';
 	protected $page_slug     = 'simple-example';
-	protected $plugin_name   = 'Simple Settings Example';
-	protected $menu_title    = 'Simple Example';
-	protected $page_title    = 'Simple Settings Example';
 	protected $menu_icon     = 'dashicons-admin-settings';
 	protected $menu_position = 30;
+
+	/**
+	 * Header and admin menu labels, declared once. Called on 'admin_menu', so __() is safe.
+	 */
+	protected function get_labels() {
+		return [
+			'header_icon' => '<span class="fa-stack fa-1x"><i class="fas fa-circle fa-stack-2x text-primary-subtle"></i><i class="fas fa-gear fa-stack-1x text-primary"></i></span>',
+			'plugin_name' => __( 'Simple Settings Example', 'ayecode-connect' ),
+			'page_title'  => __( 'Simple Settings Example', 'ayecode-connect' ),
+			'menu_title'  => __( 'Simple Example', 'ayecode-connect' ),
+		];
+	}
 
 	/**
 	 * Constructor - set up action hooks if needed

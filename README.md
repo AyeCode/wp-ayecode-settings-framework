@@ -10,6 +10,7 @@ A modern WordPress settings framework with Alpine.js and Bootstrap 5, designed f
 - 📱 **Mobile Responsive** - Works perfectly on all devices
 - 🎛️ **Rich Field Types** - Text, toggles, colors, selects, and more
 - 🔘 **Action Buttons** - AJAX buttons with confirmation dialogs and progress tracking
+- 🛠️ **Tools** - Write a job once, run it from the admin UI, a REST route and WP-CLI
 - ♻️ **Built-in Reset** - One-line reset to defaults functionality
 - 🔒 **Secure** - Built-in validation and sanitization
 - 🌐 **Translation Ready** - Full i18n support
@@ -22,6 +23,17 @@ Install via Composer:
 ```bash
 composer require ayecode//wp-ayecode-settings-framework/
 ```
+
+## Documentation
+
+- [Page setup](docs/dev/page-setup.md) — class properties, header slots, labels and translation
+- [Section types](docs/dev/sections/README.md) — settings, action, import, list table, dashboard, form builder, extensions
+- [Field types](docs/dev/field-types.md) — every field type and its parameters
+- [Setup wizards](docs/dev/wizard-docs.md) — full-page multi-step flows
+- [Tools](docs/dev/tools.md) — one class per job, run from the admin UI, REST and WP-CLI
+- [Default settings](docs/dev/default-settings.md) — installing defaults on activation
+
+Working examples for each of these live in [`examples/`](examples/).
 
 ## Quick Start
 
@@ -55,18 +67,39 @@ $config = array(
 );
 ```
 
-### 2. Initialize Framework
+### 2. Create Your Settings Class
+
+`Settings_Framework` is abstract — extend it and return the config from `get_config()`.
+Non-user-facing configuration goes in properties; everything the user reads goes in
+`get_labels()`, which is called late enough for `__()` to be safe:
 
 ```php
 use AyeCode\SettingsFramework\Settings_Framework;
 
-// Initialize the framework
-new Settings_Framework($config, 'my_plugin_settings', array(
-    'plugin_name' => 'My Awesome Plugin',
-    'menu_title' => 'Plugin Settings',
-    'page_title' => 'My Plugin Settings'
-));
+class My_Plugin_Settings extends Settings_Framework {
+
+    protected $option_name = 'my_plugin_settings';
+    protected $page_slug   = 'my-plugin-settings';
+
+    protected function get_labels() {
+        return [
+            'header_icon' => '<span class="fa-stack fa-1x">...</span>',
+            'plugin_name' => __( 'My Awesome Plugin', 'my-plugin' ),
+            'page_title'  => __( 'My Plugin Settings', 'my-plugin' ),
+            'menu_title'  => __( 'Plugin Settings', 'my-plugin' ),
+        ];
+    }
+
+    protected function get_config() {
+        return $config; // the array from step 1
+    }
+}
+
+new My_Plugin_Settings();
 ```
+
+See [docs/dev/page-setup.md](docs/dev/page-setup.md) for every property, the header slots and
+the allowed icon markup.
 
 ### 3. Access Settings
 
@@ -252,6 +285,21 @@ add_filter( 'ayecode_settings_framework_sections_my_page_slug', function( $secti
     // Modify or add sections
     return $sections;
 }, 10, 3 );
+
+// Brand every page a plugin registers, including pages registered by its addons
+add_filter( 'ayecode_settings_framework_labels', function( $labels, $page_slug ) {
+    if ( 0 === strpos( $page_slug, 'my_plugin_' ) ) {
+        $labels['header_icon'] = '<span class="fa-stack fa-1x">...</span>';
+        $labels['plugin_name'] = __( 'My Awesome Plugin', 'my-plugin' );
+    }
+
+    return $labels;
+}, 10, 2 );
+
+// Extend the tags allowed in the header icon markup
+add_filter( 'ayecode_settings_framework_allowed_header_icon_html', function( $allowed, $page_slug ) {
+    return $allowed;
+}, 10, 2 );
 ```
 
 ## Styling
