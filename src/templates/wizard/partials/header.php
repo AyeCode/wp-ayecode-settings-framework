@@ -13,8 +13,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 // In this template context, $this refers to the Setup_Wizard instance
 $framework = $this;
+
+// A layout may set this before including the header to change, or drop, its ground and shadow.
+$header_class = isset( $header_class ) ? (string) $header_class : 'bg-light-subtle shadow-sm';
 ?>
-<header class="bg-light-subtle shadow-sm p-3 p-md-3 z-index-1">
+<header class="<?php echo esc_attr( $header_class ); ?> p-3 p-md-3 z-index-1">
 	<div class="container-fluid">
 		<div class="row align-items-center g-3">
 

@@ -1,6 +1,7 @@
 // assets/js/src/components/setupWizardComponent.js
 
 import * as actionsSvc from '@/services/actions';
+import * as connectSvc from '@/services/connect';
 
 /**
  * Setup Wizard Alpine.js Component
@@ -184,122 +185,35 @@ export default function setupWizardComponent(frameworkConfig) {
 		},
 
 		/**
-		 * Connect site using the Extensions Manager's connect_site AJAX action
+		 * Connect the site with AyeCode Connect. An already connected site counts as
+		 * paid and moves on after a moment.
 		 */
 		async connectSite() {
-			this.isConnecting = true;
-
-			try {
-				const formData = new FormData();
-				formData.append('action', this.config.tool_ajax_action || 'asf_tool_action_' + this.config.page_slug);
-				formData.append('tool_action', 'connect_site');
-				formData.append('nonce', this.config.tool_nonce || '');
-
-				const response = await fetch(this.config.ajax_url || window.ajaxurl, {
-					method: 'POST',
-					body: formData
-				});
-
-				const result = await response.json();
-
-				if (result.success) {
-					// Check if already connected
-					if (result.data.already_connected) {
-						this.isConnected = true;
-						this.isMemberActive = true;
-						this.isPaidUser = true;
-						this.wizardData.is_connected = true;
-						this.wizardData.is_member_active = true;
-						this.wizardData.user_membership_status = 'paid';
-						this.showNotification(result.data.message || this.strings.already_connected || 'Site is already connected!', 'success');
-						// Auto-advance after brief delay
-						setTimeout(() => this.nextStep(), 1500);
-					} else if (result.data.redirect_url) {
-						// Need to redirect to connect
-						window.location.href = result.data.redirect_url;
-					} else {
-						// Plugin activated, now get connect URL
-						await this.getConnectUrl();
-					}
-				} else {
-					this.showNotification(result.data?.message || this.strings.connection_failed || 'Connection failed', 'error');
-				}
-			} catch (error) {
-				console.error('Connect site error:', error);
-				this.showNotification(this.strings.connection_failed || 'Connection failed. Please try again.', 'error');
-			} finally {
-				this.isConnecting = false;
-			}
-		},
-
-		/**
-		 * Get the AyeCode Connect URL and redirect
-		 */
-		async getConnectUrl() {
-			try {
-				const formData = new FormData();
-				formData.append('action', this.config.tool_ajax_action || 'asf_tool_action_' + this.config.page_slug);
-				formData.append('tool_action', 'get_connect_url');
-				formData.append('nonce', this.config.tool_nonce || '');
-
-				const response = await fetch(this.config.ajax_url || window.ajaxurl, {
-					method: 'POST',
-					body: formData
-				});
-
-				const result = await response.json();
-
-				if (result.success && result.data.redirect_url) {
-					window.location.href = result.data.redirect_url;
-				} else {
-					this.showNotification(result.data?.message || 'Could not get connect URL', 'error');
-				}
-			} catch (error) {
-				console.error('Get connect URL error:', error);
-				this.showNotification('Failed to get connect URL', 'error');
-			}
+			await connectSvc.connectSite(this, (data) => {
+				this.isPaidUser = true;
+				this.wizardData.is_connected = true;
+				this.wizardData.is_member_active = true;
+				this.wizardData.user_membership_status = 'paid';
+				this.showNotification(data.message || this.strings.already_connected || 'Site is already connected!', 'success');
+				setTimeout(() => this.nextStep(), 1500);
+			});
 		},
 
 		/**
 		 * Refresh membership status for connected sites without active membership
 		 */
 		async refreshMembershipStatus() {
-			this.isRefreshing = true;
+			await connectSvc.refreshMembershipStatus(this, (isActive, data) => {
+				this.isPaidUser = this.isConnected && isActive;
+				this.wizardData.user_membership_status = this.isPaidUser ? 'paid' : 'free';
+				this.wizardData.is_member_active = isActive;
+				this.showNotification(data.message || this.strings.membership_refreshed || 'Status refreshed!', 'success');
 
-			try {
-				const formData = new FormData();
-				formData.append('action', this.config.tool_ajax_action || 'asf_tool_action_' + this.config.page_slug);
-				formData.append('tool_action', 'refresh_membership_status');
-				formData.append('nonce', this.config.tool_nonce || '');
-
-				const response = await fetch(this.config.ajax_url || window.ajaxurl, {
-					method: 'POST',
-					body: formData
-				});
-
-				const result = await response.json();
-
-				if (result.success) {
-					this.isMemberActive = result.data.is_member_active || false;
-					this.isPaidUser = this.isConnected && this.isMemberActive;
-					this.wizardData.user_membership_status = this.isPaidUser ? 'paid' : 'free';
-					this.wizardData.is_member_active = this.isMemberActive;
-
-					this.showNotification(result.data.message || this.strings.membership_refreshed || 'Status refreshed!', 'success');
-
-					// If now active, auto-advance
-					if (this.isMemberActive) {
-						setTimeout(() => this.nextStep(), 1500);
-					}
-				} else {
-					this.showNotification(result.data?.message || 'Failed to refresh status', 'error');
+				// If now active, auto-advance
+				if (isActive) {
+					setTimeout(() => this.nextStep(), 1500);
 				}
-			} catch (error) {
-				console.error('Refresh membership status error:', error);
-				this.showNotification('Failed to refresh status. Please try again.', 'error');
-			} finally {
-				this.isRefreshing = false;
-			}
+			});
 		},
 
 		/**

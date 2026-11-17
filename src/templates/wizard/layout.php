@@ -38,37 +38,5 @@ if ( ! defined( 'ABSPATH' ) ) {
     </div>
 </div>
 
-<style>
-    html.wp-toolbar,
-    body.wp-admin {
-        padding: 0 !important;
-        margin: 0 !important;
-    }
-    #wpcontent,
-    #wpbody-content,
-    #wpbody,
-    #wpwrap {
-        margin: 0 !important;
-        padding: 0 !important;
-        height: 100vh !important;
-        width: 100vw !important;
-    }
-    #adminmenumain,
-    #wpadminbar,
-    #wpfooter,
-    #screen-meta,
-    #screen-meta-links {
-        display: none !important;
-    }
-
-    /*
-     * The wizard owns the whole viewport, so nothing else may render beside it. Notices
-     * hooked into admin_notices are already removed in PHP; this catches the ones plugins
-     * inject with JS after load, which would otherwise stack above the layout and push it
-     * down the page.
-     */
-    #wpbody-content > *:not(.bsui) {
-        display: none !important;
-    }
-</style>
+<?php include __DIR__ . '/partials/takeover-style.php'; ?>
 

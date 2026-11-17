@@ -1,0 +1,370 @@
+<?php
+/**
+ * Blueprint Runner
+ *
+ * Validates a blueprint, plans which sections have work, applies them a batch at a
+ * time and undoes a finished run. The tools are thin wrappers over this, so the
+ * same code serves the admin UI, REST and WP-CLI.
+ *
+ * @package AyeCode\SettingsFramework
+ */
+
+namespace AyeCode\SettingsFramework;
+
+// Exit if accessed directly.
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+final class Blueprint_Runner {
+
+	/**
+	 * Records undone per undo step.
+	 */
+	const UNDO_BATCH = 50;
+
+	/**
+	 * Checks a blueprint without changing anything.
+	 *
+	 * @param string $product   The product key.
+	 * @param array  $blueprint The decoded blueprint.
+	 * @param array  $options   Apply options; `set` and `exclude` are applied first.
+	 *
+	 * @return array|\WP_Error The plan, as a list of [ key, label, total ].
+	 */
+	public static function validate( string $product, array $blueprint, array $options = [] ) {
+		$run = self::prepare( $product, $blueprint, $options );
+
+		return is_wp_error( $run ) ? $run : (array) $run->get( 'plan' );
+	}
+
+	/**
+	 * Validates and plans a blueprint and stores the run, ready for step().
+	 *
+	 * @param string $product   The product key.
+	 * @param array  $blueprint The decoded blueprint.
+	 * @param array  $options   Apply options, readable by sections.
+	 *
+	 * @return Blueprint_Run|\WP_Error
+	 */
+	public static function start( string $product, array $blueprint, array $options = [] ) {
+		$run = self::prepare( $product, $blueprint, $options );
+
+		if ( ! is_wp_error( $run ) ) {
+			$run->save();
+		}
+
+		return $run;
+	}
+
+	/**
+	 * Builds an unsaved run: schema check, the sections' own checks, then the plan.
+	 *
+	 * @param string $product   The product key.
+	 * @param array  $blueprint The decoded blueprint.
+	 * @param array  $options   Apply options.
+	 *
+	 * @return Blueprint_Run|\WP_Error
+	 */
+	private static function prepare( string $product, array $blueprint, array $options ) {
+		if ( ! Blueprint_Registry::is_enabled( $product ) ) {
+			return new \WP_Error( 'asf_blueprint_not_enabled', __( 'Blueprints are not enabled for this product.', 'ayecode-connect' ), [ 'status' => 404 ] );
+		}
+
+		// Review edits are applied before anything is checked, so an edited blueprint
+		// has to pass exactly what an unedited one does.
+		if ( ! empty( $options['set'] ) || ! empty( $options['exclude'] ) ) {
+			$blueprint = Blueprint_Edits::apply( $blueprint, (array) ( $options['set'] ?? [] ), (array) ( $options['exclude'] ?? [] ), $product );
+		}
+
+		unset( $options['set'], $options['exclude'] );
+
+		$valid = Blueprint_Schema::validate( $blueprint, $product );
+
+		if ( is_wp_error( $valid ) ) {
+			return $valid;
+		}
+
+		$unmet = self::unmet_requirements( $blueprint );
+
+		if ( $unmet ) {
+			return new \WP_Error( 'asf_blueprint_requirements', implode( ' ', $unmet ), [ 'status' => 409 ] );
+		}
+
+		$run      = Blueprint_Run::create( $product, $blueprint, $options );
+		$context  = new Blueprint_Context( $run );
+		$problems = [];
+		$plan     = [];
+
+		foreach ( Blueprint_Registry::sections( $product ) as $section ) {
+			if ( null === $context->get( $section->get_path() ) ) {
+				continue;
+			}
+
+			$problems = array_merge( $problems, $section->check( $context ) );
+			$total    = $section->count( $context );
+
+			if ( $total > 0 ) {
+				$plan[] = [
+					'key'   => $section->get_key(),
+					'label' => $section->get_label(),
+					'total' => $total,
+				];
+			}
+		}
+
+		if ( $problems ) {
+			return new \WP_Error( 'asf_blueprint_invalid', implode( ' ', array_slice( $problems, 0, 10 ) ), [ 'status' => 400 ] );
+		}
+
+		$run->set( 'plan', $plan );
+
+		// A top-level key no section reads is reported rather than dropped in
+		// silence: the blueprint may have been written for a product or an addon
+		// this site does not run.
+		$paths = array_map(
+			static function ( Blueprint_Section_Interface $section ) {
+				return strtok( $section->get_path(), '.' );
+			},
+			Blueprint_Registry::sections( $product )
+		);
+
+		foreach ( array_keys( $blueprint ) as $key ) {
+			if ( ! in_array( $key, [ '$schema', 'version', 'meta', 'requires' ], true ) && ! in_array( $key, $paths, true ) ) {
+				$run->add_skipped( (string) $key, __( 'Nothing on this site handles this section.', 'ayecode-connect' ) );
+			}
+		}
+
+		return $run;
+	}
+
+	/**
+	 * Applies the next batch of the run's current section and stores the progress.
+	 *
+	 * @param Blueprint_Run $run The run.
+	 *
+	 * @return array {
+	 *     @type bool   $done      True when nothing is left.
+	 *     @type string $label     What was just being worked on.
+	 *     @type int    $processed Units handled so far.
+	 *     @type int    $total     Units in the whole run.
+	 * }
+	 */
+	public static function step( Blueprint_Run $run ): array {
+		$plan                = (array) $run->get( 'plan' );
+		list( $at, $offset ) = array_map( 'intval', (array) $run->get( 'cursor' ) );
+		$total               = $run->get_total();
+
+		if ( ! isset( $plan[ $at ] ) ) {
+			$run->set( 'status', 'complete' );
+			$run->save();
+
+			return [
+				'done'      => true,
+				'label'     => '',
+				'processed' => $total,
+				'total'     => $total,
+			];
+		}
+
+		$entry   = $plan[ $at ];
+		$section = Blueprint_Registry::section( (string) $run->get( 'product' ), (string) $entry['key'] );
+		$limit   = $section ? $section->get_batch_size() : (int) $entry['total'];
+		$handled = min( $limit, (int) $entry['total'] - $offset );
+
+		if ( $section && $handled > 0 ) {
+			$context = new Blueprint_Context( $run );
+			$context->set_section( $section->get_key() );
+			$section->apply( $context, $offset, $handled );
+		}
+
+		$offset += max( 0, $handled );
+
+		if ( $offset >= (int) $entry['total'] ) {
+			++$at;
+			$offset = 0;
+		}
+
+		$processed = (int) $run->get( 'processed' ) + max( 0, $handled );
+		$done      = ! isset( $plan[ $at ] );
+
+		$run->set( 'cursor', [ $at, $offset ] );
+		$run->set( 'processed', $processed );
+
+		if ( $done ) {
+			$run->set( 'status', 'complete' );
+		}
+
+		$run->save();
+
+		if ( $done ) {
+			/**
+			 * Fires when a blueprint run has applied everything.
+			 *
+			 * @param Blueprint_Run $run The finished run.
+			 */
+			do_action( 'ayecode_blueprint_applied', $run );
+		}
+
+		return [
+			'done'      => $done,
+			'label'     => (string) $entry['label'],
+			'processed' => $processed,
+			'total'     => $total,
+		];
+	}
+
+	/**
+	 * Undoes the next batch of a run's records, newest first, so listings go before
+	 * the categories and users they point at.
+	 *
+	 * @param Blueprint_Run $run The run.
+	 *
+	 * @return array {
+	 *     @type bool $done      True when every record has been undone.
+	 *     @type int  $remaining Records still to undo.
+	 * }
+	 */
+	public static function undo_step( Blueprint_Run $run ): array {
+		$records = (array) $run->get( 'records' );
+		$context = new Blueprint_Context( $run );
+		$product = (string) $run->get( 'product' );
+
+		for ( $i = 0; $i < self::UNDO_BATCH && $records; $i++ ) {
+			$record = (array) array_pop( $records );
+
+			if ( ! self::undo_generic( $run, $record ) ) {
+				$section = Blueprint_Registry::section( $product, (string) ( $record['section'] ?? '' ) );
+
+				if ( $section ) {
+					$context->set_section( $section->get_key() );
+					$section->undo( $context, $record );
+				}
+			}
+		}
+
+		$run->set( 'records', $records );
+
+		if ( ! $records ) {
+			$run->delete();
+
+			/**
+			 * Fires when a blueprint run has been undone and removed.
+			 *
+			 * @param Blueprint_Run $run The run that was undone.
+			 */
+			do_action( 'ayecode_blueprint_undone', $run );
+
+			return [
+				'done'      => true,
+				'remaining' => 0,
+			];
+		}
+
+		$run->set( 'status', 'undoing' );
+		$run->save();
+
+		return [
+			'done'      => false,
+			'remaining' => count( $records ),
+		];
+	}
+
+	/**
+	 * Undoes a record of one of the generic types.
+	 *
+	 * @param Blueprint_Run $run    The run.
+	 * @param array         $record The record.
+	 *
+	 * @return bool False when the type is not generic and belongs to its section.
+	 */
+	private static function undo_generic( Blueprint_Run $run, array $record ): bool {
+		$id    = $record['id'] ?? 0;
+		$extra = isset( $record['extra'] ) && is_array( $record['extra'] ) ? $record['extra'] : [];
+
+		switch ( $record['type'] ?? '' ) {
+			case 'post':
+				if ( get_post_meta( (int) $id, Blueprint_Run::META_KEY, true ) === $run->get_id() ) {
+					wp_delete_post( (int) $id, true );
+				}
+				return true;
+
+			case 'term':
+				if ( get_term_meta( (int) $id, Blueprint_Run::META_KEY, true ) === $run->get_id() && ! empty( $extra['taxonomy'] ) ) {
+					wp_delete_term( (int) $id, (string) $extra['taxonomy'] );
+				}
+				return true;
+
+			case 'nav_menu':
+				if ( get_term_meta( (int) $id, Blueprint_Run::META_KEY, true ) === $run->get_id() ) {
+					wp_delete_nav_menu( (int) $id );
+				}
+				return true;
+
+			case 'user':
+				if ( get_user_meta( (int) $id, Blueprint_Run::META_KEY, true ) === $run->get_id() ) {
+					if ( ! function_exists( 'wp_delete_user' ) ) {
+						require_once ABSPATH . 'wp-admin/includes/user.php';
+					}
+
+					// Anything of theirs that survived, because someone kept it, moves
+					// to whoever ran the blueprint rather than being deleted with them.
+					wp_delete_user( (int) $id, (int) $run->get( 'user_id' ) );
+				}
+				return true;
+
+			case 'option':
+				if ( empty( $extra['name'] ) ) {
+					return true;
+				}
+
+				if ( ! empty( $extra['existed'] ) ) {
+					update_option( (string) $extra['name'], $extra['previous'] ?? '' );
+				} else {
+					delete_option( (string) $extra['name'] );
+				}
+				return true;
+		}
+
+		return false;
+	}
+
+	/**
+	 * What the blueprint's `requires` block asks for that this site does not have.
+	 *
+	 * @param array $blueprint The blueprint.
+	 *
+	 * @return string[] One message per unmet requirement.
+	 */
+	private static function unmet_requirements( array $blueprint ): array {
+		$requires = isset( $blueprint['requires'] ) && is_array( $blueprint['requires'] ) ? $blueprint['requires'] : [];
+		$unmet    = [];
+
+		if ( ! empty( $requires['wp'] ) && version_compare( get_bloginfo( 'version' ), (string) $requires['wp'], '<' ) ) {
+			/* translators: %s: version number. */
+			$unmet[] = sprintf( __( 'This blueprint needs WordPress %s or newer.', 'ayecode-connect' ), $requires['wp'] );
+		}
+
+		if ( ! empty( $requires['php'] ) && version_compare( PHP_VERSION, (string) $requires['php'], '<' ) ) {
+			/* translators: %s: version number. */
+			$unmet[] = sprintf( __( 'This blueprint needs PHP %s or newer.', 'ayecode-connect' ), $requires['php'] );
+		}
+
+		foreach ( (array) ( $requires['products'] ?? [] ) as $slug => $min ) {
+			/**
+			 * Filters the installed version of a product a blueprint requires.
+			 *
+			 * @param string $version Empty when the product is not active.
+			 * @param string $slug    The product slug.
+			 */
+			$have = (string) apply_filters( 'ayecode_blueprint_product_version', '', (string) $slug );
+
+			if ( '' === $have || version_compare( $have, (string) $min, '<' ) ) {
+				/* translators: 1: product slug, 2: version number. */
+				$unmet[] = sprintf( __( 'This blueprint needs %1$s %2$s or newer.', 'ayecode-connect' ), $slug, $min );
+			}
+		}
+
+		return $unmet;
+	}
+}

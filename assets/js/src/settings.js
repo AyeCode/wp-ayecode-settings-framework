@@ -15,6 +15,7 @@ import extensionListComponent from '@/components/extensionListComponent';
 
 // Import the wizard component
 import setupWizardComponent from '@/components/setupWizardComponent';
+import setupBuilderComponent from '@/components/setupBuilderComponent';
 
 // ---- Renderer dispatcher (publishes window.asfFieldRenderer and fallback logic) ----
 import '@/renderer/index';
@@ -69,6 +70,9 @@ if (typeof window !== 'undefined') {
     // Expose the wizard component globally
     window.setupWizardComponent = setupWizardComponent;
 
+    // Expose the builder component globally
+    window.setupBuilderComponent = setupBuilderComponent;
+
     // Expose the copy function globally
     window.asfCopyStatusReport = copySystemStatusReport;
 }
@@ -107,6 +111,9 @@ document.addEventListener("alpine:init", () => {
 
         // Register the wizard component
         window.Alpine.data('setupWizardComponent', setupWizardComponent);
+
+        // Register the builder component
+        window.Alpine.data('setupBuilderComponent', setupBuilderComponent);
 
     } else {
         console.log("x-sort directive not found ❌");

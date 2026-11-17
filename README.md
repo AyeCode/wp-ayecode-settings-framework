@@ -31,6 +31,8 @@ composer require ayecode//wp-ayecode-settings-framework/
 - [Field types](docs/dev/field-types.md) — every field type and its parameters
 - [Setup wizards](docs/dev/wizard-docs.md) — full-page multi-step flows
 - [Tools](docs/dev/tools.md) — one class per job, run from the admin UI, REST and WP-CLI
+- [Blueprints](docs/dev/blueprints.md) - a JSON description of a site, validated, applied in batches and undoable, built on tools
+- [Setup Builder](docs/dev/setup-builder.md) - a one-screen first-run setup that plans, reviews and builds a blueprint
 - [Default settings](docs/dev/default-settings.md) — installing defaults on activation
 
 Working examples for each of these live in [`examples/`](examples/).

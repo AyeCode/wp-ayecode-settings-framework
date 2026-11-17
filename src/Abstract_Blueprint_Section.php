@@ -1,0 +1,134 @@
+<?php
+/**
+ * Abstract Blueprint Section
+ *
+ * Base class for sections whose data is a list. A subclass names its key and path
+ * and writes apply_item(); batching, counting and the empty defaults come from here.
+ *
+ * @package AyeCode\SettingsFramework
+ */
+
+namespace AyeCode\SettingsFramework;
+
+// Exit if accessed directly.
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+abstract class Abstract_Blueprint_Section implements Blueprint_Section_Interface {
+
+	/**
+	 * The section id. Also its path unless $path is set.
+	 *
+	 * @var string
+	 */
+	protected $key = '';
+
+	/**
+	 * The dot path of the section's data. Defaults to the key.
+	 *
+	 * @var string
+	 */
+	protected $path = '';
+
+	/**
+	 * Run order. Lower runs first.
+	 *
+	 * @var int
+	 */
+	protected $priority = 50;
+
+	/**
+	 * Units per apply() call.
+	 *
+	 * @var int
+	 */
+	protected $batch_size = 20;
+
+	/**
+	 * @inheritdoc
+	 */
+	public function get_key(): string {
+		return $this->key;
+	}
+
+	/**
+	 * @inheritdoc
+	 */
+	public function get_path(): string {
+		return '' !== $this->path ? $this->path : $this->key;
+	}
+
+	/**
+	 * @inheritdoc
+	 */
+	public function get_priority(): int {
+		return (int) $this->priority;
+	}
+
+	/**
+	 * @inheritdoc
+	 */
+	public function get_batch_size(): int {
+		return max( 1, (int) $this->batch_size );
+	}
+
+	/**
+	 * @inheritdoc
+	 */
+	public function check( Blueprint_Context $context ): array {
+		return [];
+	}
+
+	/**
+	 * The section's units of work. A list by default; override to flatten a nested
+	 * structure (listings inside post types) into one list.
+	 *
+	 * @param Blueprint_Context $context The run context.
+	 *
+	 * @return array
+	 */
+	protected function get_items( Blueprint_Context $context ): array {
+		$data = $context->get( $this->get_path(), [] );
+
+		return is_array( $data ) ? array_values( $data ) : [];
+	}
+
+	/**
+	 * @inheritdoc
+	 */
+	public function count( Blueprint_Context $context ): int {
+		return count( $this->get_items( $context ) );
+	}
+
+	/**
+	 * @inheritdoc
+	 */
+	public function apply( Blueprint_Context $context, int $offset, int $limit ): void {
+		$items = array_slice( $this->get_items( $context ), $offset, $limit, true );
+
+		foreach ( $items as $index => $item ) {
+			if ( is_array( $item ) ) {
+				$this->apply_item( $context, $item, (int) $index );
+			}
+		}
+	}
+
+	/**
+	 * Applies one unit of work.
+	 *
+	 * @param Blueprint_Context $context The run context.
+	 * @param array             $item    The unit, as get_items() returned it.
+	 * @param int               $index   Its position.
+	 *
+	 * @return void
+	 */
+	abstract protected function apply_item( Blueprint_Context $context, array $item, int $index ): void;
+
+	/**
+	 * @inheritdoc
+	 */
+	public function undo( Blueprint_Context $context, array $record ): void {
+		// Sections that record only generic types have nothing to do here.
+	}
+}

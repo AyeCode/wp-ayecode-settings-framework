@@ -3,6 +3,21 @@
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
 ## [3.0.4-beta] — 2026-TBD
+- Added Setup_Builder, a one-screen setup page type: one question, one input, ideas that fill it in, an optional design choice and one button that builds and leaves for the result - ADDED
+- Added blueprint sections for plugins and themes, installing from WordPress.org only what a product allows through ayecode_blueprint_allowed_plugins and ayecode_blueprint_allowed_themes - ADDED
+- Added the ayecode_blueprint_applied and ayecode_blueprint_undone actions - ADDED
+- Changed the wizard's connect and membership refresh calls to a shared service used by the wizard and the builder - CHANGED
+- Added review edits to blueprints: blueprint_apply accepts options.set and options.exclude, applied on the server before validation, with the ayecode_blueprint_edited filter for products to tidy up - ADDED
+- Added docs/dev/setup-builder.md - ADDED
+- Changed the wizard's full-page takeover styles to a shared partial used by the wizard and the builder - CHANGED
+- Changed blueprint users to always be created as subscribers; the role key is removed from the schema - CHANGED
+- Changed blueprint menu links to accept http and https addresses only - CHANGED
+- Added blueprints: a JSON document describing a site that the framework validates, applies in batches, records and can undo, run from the admin UI, REST and WP-CLI - ADDED
+- Added the blueprint_schema, blueprint_validate, blueprint_apply and blueprint_undo tools, registered for a product with Blueprint_Registry::enable() - ADDED
+- Added Blueprint_Section_Interface and Abstract_Blueprint_Section so a product adds its own sections, and Blueprint_Registry::register_schema() for its part of the schema - ADDED
+- Added generic blueprint sections for users, pages, site options and menus - ADDED
+- Added schemas/blueprint.schema.json, the product neutral base schema - ADDED
+- Added docs/dev/blueprints.md - ADDED
 - Fixed action_page and tool_page always rendering the footer action button; it is hidden when the section declares no ajax_action, so a page built from action_button fields no longer shows a dead button - FIXED
 - Fixed a failed tool step being replayed over admin-ajax after the REST route had already run it, which could duplicate the work; only answers that prove the tool was never dispatched now fall back - FIXED
 - Changed the admin tool transport to be settled up front with one idempotent request, so a blocked REST API is found before any work starts rather than mid-run - CHANGED

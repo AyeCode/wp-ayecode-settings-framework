@@ -1,0 +1,262 @@
+<?php
+/**
+ * Blueprint Run
+ *
+ * The stored record of one apply: the blueprint, where the run has got to, what it
+ * created and what it skipped. This is what makes a run resumable and undoable.
+ *
+ * @package AyeCode\SettingsFramework
+ */
+
+namespace AyeCode\SettingsFramework;
+
+// Exit if accessed directly.
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+final class Blueprint_Run {
+
+	/**
+	 * Option prefix for a stored run.
+	 */
+	const OPTION_PREFIX = 'asf_blueprint_run_';
+
+	/**
+	 * Option prefix for the id of a product's most recent run.
+	 */
+	const LATEST_PREFIX = 'asf_blueprint_latest_';
+
+	/**
+	 * Meta key stamped on every post, term and user a run creates. Undo deletes an
+	 * object only while it still carries the id of the run being undone.
+	 */
+	const META_KEY = '_asf_blueprint_run';
+
+	/**
+	 * The run's stored state.
+	 *
+	 * @var array
+	 */
+	private $state;
+
+	/**
+	 * @param array $state The stored state.
+	 */
+	private function __construct( array $state ) {
+		$this->state = wp_parse_args(
+			$state,
+			[
+				'id'        => '',
+				'product'   => '',
+				'status'    => 'running',
+				'created'   => time(),
+				'user_id'   => 0,
+				'blueprint' => [],
+				'options'   => [],
+				'plan'      => [],
+				'cursor'    => [ 0, 0 ],
+				'processed' => 0,
+				'refs'      => [],
+				'records'   => [],
+				'skipped'   => [],
+			]
+		);
+	}
+
+	/**
+	 * Starts a new run. Nothing is stored until save().
+	 *
+	 * @param string $product   The product key.
+	 * @param array  $blueprint The validated blueprint.
+	 * @param array  $options   Apply options.
+	 *
+	 * @return Blueprint_Run
+	 */
+	public static function create( string $product, array $blueprint, array $options = [] ): Blueprint_Run {
+		return new self(
+			[
+				'id'        => str_replace( '-', '', wp_generate_uuid4() ),
+				'product'   => $product,
+				'user_id'   => get_current_user_id(),
+				'blueprint' => $blueprint,
+				'options'   => $options,
+			]
+		);
+	}
+
+	/**
+	 * Loads a stored run.
+	 *
+	 * @param string $id The run id.
+	 *
+	 * @return Blueprint_Run|null
+	 */
+	public static function load( string $id ): ?Blueprint_Run {
+		$id = self::sanitize_id( $id );
+
+		if ( '' === $id ) {
+			return null;
+		}
+
+		$state = get_option( self::OPTION_PREFIX . $id );
+
+		return is_array( $state ) && ! empty( $state['id'] ) ? new self( $state ) : null;
+	}
+
+	/**
+	 * The most recent run for a product.
+	 *
+	 * @param string $product The product key.
+	 *
+	 * @return Blueprint_Run|null
+	 */
+	public static function latest( string $product ): ?Blueprint_Run {
+		return self::load( (string) get_option( self::LATEST_PREFIX . sanitize_key( $product ), '' ) );
+	}
+
+	/**
+	 * Keeps a run id to the shape create() generates.
+	 *
+	 * @param string $id The run id.
+	 *
+	 * @return string Empty when the id is not one of ours.
+	 */
+	public static function sanitize_id( string $id ): string {
+		$id = (string) preg_replace( '/[^a-f0-9]/', '', strtolower( $id ) );
+
+		return 32 === strlen( $id ) ? $id : '';
+	}
+
+	/**
+	 * Stores the run. Not autoloaded: a blueprint can hold hundreds of listings.
+	 *
+	 * @return void
+	 */
+	public function save(): void {
+		update_option( self::OPTION_PREFIX . $this->state['id'], $this->state, false );
+		update_option( self::LATEST_PREFIX . sanitize_key( $this->state['product'] ), $this->state['id'], false );
+	}
+
+	/**
+	 * Removes the stored run, once it has been undone.
+	 *
+	 * @return void
+	 */
+	public function delete(): void {
+		delete_option( self::OPTION_PREFIX . $this->state['id'] );
+
+		if ( get_option( self::LATEST_PREFIX . sanitize_key( $this->state['product'] ) ) === $this->state['id'] ) {
+			delete_option( self::LATEST_PREFIX . sanitize_key( $this->state['product'] ) );
+		}
+	}
+
+	/**
+	 * Reads a top-level state value.
+	 *
+	 * @param string $key The state key.
+	 *
+	 * @return mixed
+	 */
+	public function get( string $key ) {
+		return $this->state[ $key ] ?? null;
+	}
+
+	/**
+	 * Writes a top-level state value.
+	 *
+	 * @param string $key   The state key.
+	 * @param mixed  $value The value.
+	 *
+	 * @return void
+	 */
+	public function set( string $key, $value ): void {
+		$this->state[ $key ] = $value;
+	}
+
+	/**
+	 * The run id.
+	 *
+	 * @return string
+	 */
+	public function get_id(): string {
+		return (string) $this->state['id'];
+	}
+
+	/**
+	 * The sum of every planned section's units.
+	 *
+	 * @return int
+	 */
+	public function get_total(): int {
+		return (int) array_sum( wp_list_pluck( (array) $this->state['plan'], 'total' ) );
+	}
+
+	/**
+	 * Remembers which database id a ref became.
+	 *
+	 * @param string     $type A ref namespace, for example 'user' or 'page'.
+	 * @param string     $ref  The ref from the blueprint.
+	 * @param int|string $id   What it resolved to.
+	 *
+	 * @return void
+	 */
+	public function set_ref( string $type, string $ref, $id ): void {
+		$this->state['refs'][ $type ][ $ref ] = $id;
+	}
+
+	/**
+	 * Looks a ref up.
+	 *
+	 * @param string $type The ref namespace.
+	 * @param string $ref  The ref from the blueprint.
+	 *
+	 * @return int|string|null Null when nothing was registered under it.
+	 */
+	public function get_ref( string $type, string $ref ) {
+		return $this->state['refs'][ $type ][ $ref ] ?? null;
+	}
+
+	/**
+	 * Adds something the run created to the list undo works through.
+	 *
+	 * @param string     $section The section key that created it.
+	 * @param string     $type    The record type.
+	 * @param int|string $id      The object id.
+	 * @param array      $extra   Anything undo needs beyond the id.
+	 *
+	 * @return void
+	 */
+	public function add_record( string $section, string $type, $id, array $extra = [] ): void {
+		$this->state['records'][] = [
+			'section' => $section,
+			'type'    => $type,
+			'id'      => $id,
+			'extra'   => $extra,
+		];
+	}
+
+	/**
+	 * Notes a part of the blueprint that was left out, and why.
+	 *
+	 * @param string $what   What was skipped, in words a person can read.
+	 * @param string $reason Why.
+	 *
+	 * @return void
+	 */
+	public function add_skipped( string $what, string $reason ): void {
+		$this->state['skipped'][] = [
+			'what'   => $what,
+			'reason' => $reason,
+		];
+	}
+
+	/**
+	 * How many of each record type the run created.
+	 *
+	 * @return array<string,int>
+	 */
+	public function count_records(): array {
+		return array_count_values( wp_list_pluck( (array) $this->state['records'], 'type' ) );
+	}
+}

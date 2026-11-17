@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AyeCode Site Blueprint",
+  "description": "A declarative plan for a WordPress site. The sections here are product neutral. Each product adds one top-level key named after its slug and validates it with its own schema, registered through Blueprint_Registry::register_schema(). Cross references use ref strings, never database ids.",
+  "type": "object",
+  "required": ["version", "meta"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1 },
+    "meta": { "$ref": "#/$defs/meta" },
+    "requires": { "$ref": "#/$defs/requires" },
+    "site": { "$ref": "#/$defs/site" },
+    "plugins": { "type": "array", "maxItems": 30, "items": { "$ref": "#/$defs/plugin" } },
+    "theme": { "$ref": "#/$defs/theme" },
+    "users": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/user" } },
+    "pages": { "type": "array", "maxItems": 30, "items": { "$ref": "#/$defs/page" } },
+    "menus": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/menu" } }
+  },
+  "additionalProperties": {
+    "type": "object",
+    "description": "A product section, keyed by the product slug. Skipped with a note when nothing is registered for it."
+  },
+
+  "$defs": {
+    "ref": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+      "description": "A name other parts of the blueprint use to point at this item. Unique within its list."
+    },
+    "requires_product": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]*$",
+      "description": "Product slug this part needs. The part is applied only when that product may be used on this site. Otherwise it is skipped and reported, never an error."
+    },
+
+    "meta": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 400 },
+        "prompt": { "type": "string", "maxLength": 500, "description": "The description this was generated from, when source is ai." },
+        "locale": { "type": "string" },
+        "source": { "enum": ["ai", "preset", "export", "manual"] },
+        "generator": { "type": "string" },
+        "created": { "type": "string", "format": "date-time" }
+      },
+      "additionalProperties": false
+    },
+
+    "requires": {
+      "type": "object",
+      "properties": {
+        "wp": { "type": "string" },
+        "php": { "type": "string" },
+        "products": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Product slug to minimum version." }
+      },
+      "additionalProperties": false
+    },
+
+    "site": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 120 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "options": {
+          "type": "object",
+          "description": "Core WordPress options. Only these keys are ever written.",
+          "properties": {
+            "timezone_string": { "type": "string" },
+            "date_format": { "type": "string" },
+            "time_format": { "type": "string" },
+            "start_of_week": { "type": "integer", "minimum": 0, "maximum": 6 },
+            "permalink_structure": { "type": "string" },
+            "blog_public": { "type": "boolean" },
+            "front_page": { "$ref": "#/$defs/ref" },
+            "posts_page": { "$ref": "#/$defs/ref" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "plugin": {
+      "type": "object",
+      "required": ["slug"],
+      "properties": {
+        "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+        "name": { "type": "string" },
+        "source": { "enum": ["wporg", "ayecode"] },
+        "product_id": { "type": "integer" },
+        "min_version": { "type": "string" },
+        "activate": { "type": "boolean" },
+        "optional": { "type": "boolean", "description": "When true, a failed install skips the plugin and everything that requires it. When false, apply stops before changing anything." }
+      },
+      "additionalProperties": false
+    },
+
+    "theme": {
+      "type": "object",
+      "required": ["slug"],
+      "properties": {
+        "slug": { "type": "string" },
+        "source": { "enum": ["wporg", "ayecode"] },
+        "activate": { "enum": ["ask", "yes", "no"], "description": "ask leaves the decision to the person applying; an unattended apply treats ask as no." },
+        "kit": {
+          "type": "object",
+          "required": ["slug"],
+          "properties": {
+            "slug": { "type": "string" },
+            "version": { "type": "string" },
+            "pro": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "user": {
+      "type": "object",
+      "required": ["ref", "login"],
+      "description": "Sample people, such as the authors of sample reviews. A blueprint cannot choose a role or a password: every user it creates is a subscriber with a random password.",
+      "properties": {
+        "ref": { "$ref": "#/$defs/ref" },
+        "login": { "type": "string", "pattern": "^[a-z0-9_.-]{3,60}$" },
+        "email": { "type": "string", "format": "email", "description": "Defaults to login@example.invalid so no mail can reach a dummy user." },
+        "display_name": { "type": "string" },
+        "first_name": { "type": "string" },
+        "last_name": { "type": "string" },
+        "description": { "type": "string" },
+        "avatar": { "$ref": "#/$defs/image" }
+      },
+      "additionalProperties": false
+    },
+
+    "image": {
+      "description": "Either a direct URL or tags resolved against a hosted image library.",
+      "oneOf": [
+        { "type": "object", "required": ["url"], "properties": { "url": { "type": "string", "format": "uri" }, "alt": { "type": "string" } }, "additionalProperties": false },
+        { "type": "object", "required": ["tags"], "properties": { "tags": { "type": "array", "minItems": 1, "maxItems": 5, "items": { "type": "string" } }, "alt": { "type": "string" } }, "additionalProperties": false }
+      ]
+    },
+
+    "page": {
+      "type": "object",
+      "required": ["ref", "title"],
+      "description": "Extra pages only. A product's own pages are created by that product.",
+      "properties": {
+        "ref": { "$ref": "#/$defs/ref" },
+        "title": { "type": "string" },
+        "slug": { "type": "string" },
+        "content": { "type": "string", "description": "Block markup." },
+        "status": { "enum": ["publish", "draft"] }
+      },
+      "additionalProperties": false
+    },
+
+    "menu": {
+      "type": "object",
+      "required": ["name", "items"],
+      "properties": {
+        "name": { "type": "string" },
+        "location": { "type": "string", "description": "Theme menu location, when the theme has them." },
+        "items": { "type": "array", "maxItems": 30, "items": { "$ref": "#/$defs/menu_item" } }
+      },
+      "additionalProperties": false
+    },
+    "menu_item": {
+      "type": "object",
+      "required": ["title"],
+      "properties": {
+        "title": { "type": "string" },
+        "page": { "$ref": "#/$defs/ref", "description": "ref of a page in pages." },
+        "target": { "type": "string", "description": "A product target such as geodirectory:archive:gd_place. The product resolves it through the ayecode_blueprint_menu_target filter." },
+        "url": { "type": "string" },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/menu_item" } }
+      },
+      "additionalProperties": false
+    }
+  }
+}

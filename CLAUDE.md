@@ -50,6 +50,13 @@ The framework bootstraps itself in `__construct()` → `init()`, which instantia
 
 Registration is opt-in per product. `Settings_Framework::handle_tool_action()` bridges to the registry when the page's product owns a tool of that name, and otherwise falls through to `asf_execute_tool_{page_slug}` exactly as before.
 
+**Blueprints** (`src/Blueprint_*.php`, `src/Abstract_Blueprint_Section.php`, `schemas/blueprint.schema.json`) build on the tools layer. A blueprint is a JSON document describing a site; see `docs/dev/blueprints.md`.
+- `Blueprint_Registry::enable( $product )` registers the four tools (`blueprint_schema`, `blueprint_validate`, `blueprint_apply`, `blueprint_undo`) and the generic sections; products add theirs with `register_section()` and `register_schema()`
+- `Blueprint_Schema` composes the base schema with product schemas and validates through WordPress's own validator after inlining `$ref`. `not` and `propertyNames` are dropped there, so those rules live in a section's `check()`
+- `Blueprint_Runner` plans, applies a batch at a time and undoes; `Blueprint_Run` is the stored state (blueprint, cursor, refs, records, skipped) in a non-autoloaded option
+- A blueprint is untrusted input, whoever sends it: sections sanitize what they write, find before they create, and record only what the run created. Undo deletes only objects still stamped with the run id
+- `Setup_Builder` (extends `Setup_Wizard`, templates in `src/templates/builder/`, component `setupBuilderComponent.js`) is the one-screen setup page: one input, then generate and apply in one go, then leave for the result. See `docs/dev/setup-builder.md`. Keep it to one question; nothing else belongs on it
+
 **Settings are stored** as a single WordPress option (`get_option($option_name)`). Toggle/checkbox fields normalize to `1`/`0`; number fields normalize to actual PHP numbers (not strings).
 
 ### JavaScript Architecture
