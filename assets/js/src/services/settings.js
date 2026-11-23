@@ -101,6 +101,11 @@ export function hasUnsavedChanges(ctx) {
                 if (field.type === 'group' && field.fields) {
                     const innerFields = Array.isArray(field.fields) ? field.fields : Object.values(field.fields);
                     if (checkFieldsForChanges(innerFields)) return true;
+                } else if (field.type === 'accordion' && field.fields) {
+                    // Panels hold their own fields, which is the shape this function walks.
+                    for (const panel of Object.values(field.fields)) {
+                        if (panel?.fields && checkFieldsForChanges(Object.values(panel.fields))) return true;
+                    }
                 } else if (field.id) {
                     const currentValue = ctx.settings[field.id];
                     const originalValue = ctx.originalSettings[field.id];

@@ -94,6 +94,13 @@ class Field_Manager {
 			// If it's a group, recurse into its fields.
 			if ( isset( $field['type'] ) && $field['type'] === 'group' && ! empty( $field['fields'] ) ) {
 				$this->extract_fields_from_array( $field['fields'], $field_map );
+			} elseif ( isset( $field['type'] ) && $field['type'] === 'accordion' && ! empty( $field['fields'] ) ) {
+				// An accordion holds panels, and the fields are inside those.
+				foreach ( $field['fields'] as $panel ) {
+					if ( ! empty( $panel['fields'] ) && is_array( $panel['fields'] ) ) {
+						$this->extract_fields_from_array( $panel['fields'], $field_map );
+					}
+				}
 			} elseif ( ! empty( $field['id'] ) ) {
 				// Otherwise, add the field to the map by its ID.
 				$field_map[ $field['id'] ] = $field;
@@ -118,6 +125,9 @@ class Field_Manager {
 			// If a new value was submitted for this field, sanitize and use it.
 			if ( isset( $new_settings[ $key ] ) ) {
 				$current_settings[ $key ] = $this->sanitize_field_value( $new_settings[ $key ], $field_config['type'] );
+			} elseif ( $field_config['type'] === 'image' && array_key_exists( $key, $new_settings ) ) {
+				// A removed image is submitted as null, which isset() can't tell from an absent key.
+				$current_settings[ $key ] = 0;
 			} else {
 				// If the key is absent from submitted data, it might be an unchecked box.
 				// We must explicitly set its value to 'off' or empty.

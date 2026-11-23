@@ -13,3 +13,14 @@ export function showNotification(ctx, message, type = 'info') {
         alert(message);
     }
 }
+
+// Toasts are fixed to the bottom of the window, where the save bar also sits. Publishing
+// the bar's height lets the stylesheet lift them clear of it, including when the bar
+// appears while a toast is already showing.
+export function keepToastsAboveSaveBar() {
+    const bar = document.querySelector('.asf-save-bar');
+    if (!bar || typeof window.ResizeObserver !== 'function') return;
+    new ResizeObserver(() => {
+        document.documentElement.style.setProperty('--asf-save-bar-height', bar.offsetHeight + 'px');
+    }).observe(bar);
+}

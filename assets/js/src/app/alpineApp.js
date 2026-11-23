@@ -116,6 +116,7 @@ export default function alpineApp() {
             searchSvc.setupSearchModal(this);
             pluginsSvc.setupEventListeners(this);
             pluginsSvc.reinitializePlugins(this);
+            notifySvc.keepToastsAboveSaveBar();
 
             this.$watch('leftColumnView', (newValue, oldValue) => {
                 if (newValue === 'field_list' && oldValue === 'field_settings') {

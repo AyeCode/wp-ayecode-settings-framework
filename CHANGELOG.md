@@ -3,6 +3,13 @@
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
 ## [3.0.4-beta] — 2026-TBD
+- Added placeholder_image to the image field: shows the default image while nothing is selected, without saving it - ADDED
+- Image field previews inside a group now show the selected image - FIXED
+- Removing a saved image and saving now clears it instead of reporting that nothing changed - FIXED
+- Notifications no longer cover the save bar on settings pages - FIXED
+- Fields inside an accordion on a settings page now save, use their defaults and count as unsaved changes - FIXED
+- Discarding changes no longer loses the preview of an image saved on a page that loaded with none - FIXED
+- Image field preview box follows dark mode - FIXED
 - Added Setup_Builder, a one-screen setup page type: one question, one input, ideas that fill it in, an optional design choice and one button that builds and leaves for the result - ADDED
 - Added blueprint sections for plugins and themes, installing from WordPress.org only what a product allows through ayecode_blueprint_allowed_plugins and ayecode_blueprint_allowed_themes - ADDED
 - Added the ayecode_blueprint_applied and ayecode_blueprint_undone actions - ADDED

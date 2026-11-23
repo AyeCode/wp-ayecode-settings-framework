@@ -51,6 +51,11 @@ class Admin_Page {
             /* Prevents hidden fields from flashing on load/tab switch */
             [x-cloak] { display: none !important; }
             #wpfooter { display: none; }
+            /* Keeps toasts clear of the save bar, over the inline position they are created with */
+            #aui-toasts .aui-toast-bottom-right {
+                bottom: var(--asf-save-bar-height, 0px) !important;
+                transition: bottom 150ms ease-in-out;
+            }
             /* Style for highlighting search result */
             .highlight-setting {
                 transition: background-color 0.3s ease-in-out;

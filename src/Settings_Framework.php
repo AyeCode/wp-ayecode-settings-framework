@@ -417,7 +417,8 @@ abstract class Settings_Framework {
 			$localization_data = [
 				'config'         => $this->get_config_with_preloads(),
 				'settings'       => $this->get_settings(),
-				'image_previews' => $this->get_image_previews(),
+				// Cast so an empty list reaches the JS as an object: an array loses its named keys when copied.
+				'image_previews' => (object) $this->get_image_previews(),
 				'custom_search_links' => $this->get_custom_search_links(),
 				'ajax_url'       => admin_url( 'admin-ajax.php' ),
 				'nonce'          => wp_create_nonce( 'save_' . $this->option_name ),
@@ -455,6 +456,7 @@ abstract class Settings_Framework {
 					// Forms & uploads
 					'form_saved' => __( 'Form saved!', 'ayecode-connect' ),
 					'file_upload_failed' => __( 'File upload failed.', 'ayecode-connect' ),
+					'image_default' => __( 'Default', 'ayecode-connect' ),
 					// UI feedback
 					'copied_to_clipboard' => __( 'Copied to Clipboard', 'ayecode-connect' ),
 				],
@@ -686,6 +688,10 @@ abstract class Settings_Framework {
 		foreach ( $fields as $field ) {
 			if ( $field['type'] === 'group' && ! empty( $field['fields'] ) ) {
 				$this->collect_fields_recursive( $field['fields'], $all_fields );
+			} elseif ( $field['type'] === 'accordion' && ! empty( $field['fields'] ) ) {
+				foreach ( $field['fields'] as $panel ) {
+					$this->collect_fields_recursive( $panel['fields'] ?? [], $all_fields );
+				}
 			} elseif ( ! empty( $field['id'] ) ) {
 				$all_fields[] = $field;
 			}

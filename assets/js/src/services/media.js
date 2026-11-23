@@ -10,6 +10,8 @@ export function selectImage(ctx, fieldId) {
     frame.open();
 }
 export function removeImage(ctx, fieldId) {
-    ctx.settings[fieldId] = null;
+    // Going back to the saved empty value keeps the page from counting it as a change.
+    const original = ctx.originalSettings?.[fieldId];
+    ctx.settings[fieldId] = original ? null : original;
     delete ctx.imagePreviews[fieldId];
 }

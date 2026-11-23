@@ -366,13 +366,17 @@ Color picker with hex input.
 ```
 
 ### image
-WordPress media library image picker.
+WordPress media library image picker. Saves the attachment ID.
+
+**Additional Parameters:**
+- `placeholder_image` (string) - Image URL shown, faded and labeled "Default", while nothing is selected. Display only: it is never saved and has no remove button. Use this rather than `default` to show the image your code falls back to
 
 ```php
 [
     'id' => 'logo_image',
     'type' => 'image',
-    'label' => 'Logo'
+    'label' => 'Logo',
+    'placeholder_image' => plugins_url( 'assets/images/logo.png', MY_PLUGIN_FILE )
 ]
 ```
 
@@ -762,7 +766,7 @@ Use `show_if` to show/hide fields based on other field values:
 | `multiselect` | Multiple select | `options`, `placeholder` |
 | `color` | Color picker | - |
 | `range` | Range slider | `min`, `max`, `step` |
-| `image` | Image upload | - |
+| `image` | Image upload | `placeholder_image` |
 | `file` | File upload | `accept` |
 | `font-awesome` | Icon picker | - |
 | `alert` | Info alert | `alert_type` |
