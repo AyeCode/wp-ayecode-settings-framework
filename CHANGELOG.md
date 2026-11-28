@@ -3,6 +3,13 @@
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
 ## [3.0.4-beta] — 2026-TBD
+- Setup builder progress shows Planning and Building stages, a bar that keeps moving while the plan is written, the plan summary, the item in hand and a time hint - CHANGED
+- Blueprint sections can set a weight per unit and name their units; apply reports weighted progress and the item being worked on as `detail` - ADDED
+- Setup builder reads optional `plan_progress` and `plan_stage` from a pending generate answer, and `summary` from the plan - ADDED
+- Setup builder can offer AyeCode Connect, as a line under the input and as a button on errors the product says a connected site would not get - ADDED
+- blueprint_undo takes `all` to remove every run of a product, newest first - ADDED
+- Setup builder removes what earlier runs created before building again, so two builds never mix, and Start over removes every run - FIXED
+- An earlier blueprint run is the latest again once the newer one is undone, so it can still be removed - FIXED
 - Added placeholder_image to the image field: shows the default image while nothing is selected, without saving it - ADDED
 - Image field previews inside a group now show the selected image - FIXED
 - Removing a saved image and saving now clears it instead of reporting that nothing changed - FIXED
@@ -10,6 +17,10 @@ All notable changes to the AyeCode Settings Framework will be documented in this
 - Fields inside an accordion on a settings page now save, use their defaults and count as unsaved changes - FIXED
 - Discarding changes no longer loses the preview of an image saved on a page that loaded with none - FIXED
 - Image field preview box follows dark mode - FIXED
+- Setup wizard and builder pages cover the whole window when a host replaces the WordPress admin menu and toolbar with its own - FIXED
+- Added the ayecode_blueprint_done_url filter: blueprint_apply returns done_url so a product can send people to an address the blueprint itself changed - ADDED
+- Setup_Builder waits for a generate tool that answers pending: it asks again with the request_id, no faster than every 2 seconds, and sends timed_out after 5 minutes - ADDED
+- Changed the blueprint image definition to accept external images (a leading # on the address) with their width, height and smaller sizes, plus title and caption - CHANGED
 - Added Setup_Builder, a one-screen setup page type: one question, one input, ideas that fill it in, an optional design choice and one button that builds and leaves for the result - ADDED
 - Added blueprint sections for plugins and themes, installing from WordPress.org only what a product allows through ayecode_blueprint_allowed_plugins and ayecode_blueprint_allowed_themes - ADDED
 - Added the ayecode_blueprint_applied and ayecode_blueprint_undone actions - ADDED

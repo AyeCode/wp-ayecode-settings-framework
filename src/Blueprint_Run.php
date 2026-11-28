@@ -105,14 +105,56 @@ final class Blueprint_Run {
 	}
 
 	/**
-	 * The most recent run for a product.
+	 * The most recent run for a product that has not been undone.
 	 *
 	 * @param string $product The product key.
 	 *
 	 * @return Blueprint_Run|null
 	 */
 	public static function latest( string $product ): ?Blueprint_Run {
-		return self::load( (string) get_option( self::LATEST_PREFIX . sanitize_key( $product ), '' ) );
+		$run = self::load( (string) get_option( self::LATEST_PREFIX . sanitize_key( $product ), '' ) );
+
+		if ( $run ) {
+			return $run;
+		}
+
+		// The pointer names one run. When that one is undone an earlier run may
+		// still be on the site, and it is then the latest.
+		$runs = self::all( $product );
+
+		return $runs ? $runs[0] : null;
+	}
+
+	/**
+	 * Every stored run for a product, newest first.
+	 *
+	 * @param string $product The product key.
+	 *
+	 * @return Blueprint_Run[]
+	 */
+	public static function all( string $product ): array {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Runs are options with a shared prefix; core has no lookup by prefix.
+		$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( self::OPTION_PREFIX ) . '%' ) );
+		$runs  = [];
+
+		foreach ( (array) $names as $name ) {
+			$run = self::load( substr( (string) $name, strlen( self::OPTION_PREFIX ) ) );
+
+			if ( $run && $run->get( 'product' ) === $product ) {
+				$runs[] = $run;
+			}
+		}
+
+		usort(
+			$runs,
+			static function ( Blueprint_Run $a, Blueprint_Run $b ) {
+				return (int) $b->get( 'created' ) <=> (int) $a->get( 'created' );
+			}
+		);
+
+		return $runs;
 	}
 
 	/**

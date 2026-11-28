@@ -1437,6 +1437,15 @@ abstract class Settings_Framework {
 	 */
 	protected function is_connected() {
 		return true; //  @todo remove after testing
+		return $this->is_site_connected();
+	}
+
+	/**
+	 * Whether AyeCode Connect is active and the site is registered with it.
+	 *
+	 * @return bool
+	 */
+	protected function is_site_connected() {
 		if ( class_exists( 'AyeCode_Connect_Settings' ) ) {
 			try {
 				$settings = \AyeCode_Connect_Settings::instance();

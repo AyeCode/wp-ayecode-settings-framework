@@ -46,6 +46,15 @@ abstract class Abstract_Blueprint_Section implements Blueprint_Section_Interface
 	protected $batch_size = 20;
 
 	/**
+	 * How long one unit takes next to a unit of a quick section, roughly. Progress
+	 * is counted in these, so a section that downloads images moves the bar as far
+	 * per second as one that writes an option.
+	 *
+	 * @var int
+	 */
+	protected $weight = 1;
+
+	/**
 	 * @inheritdoc
 	 */
 	public function get_key(): string {
@@ -71,6 +80,41 @@ abstract class Abstract_Blueprint_Section implements Blueprint_Section_Interface
 	 */
 	public function get_batch_size(): int {
 		return max( 1, (int) $this->batch_size );
+	}
+
+	/**
+	 * The section's weight per unit. See $weight.
+	 *
+	 * @return int
+	 */
+	public function get_weight(): int {
+		return max( 1, (int) $this->weight );
+	}
+
+	/**
+	 * What to call the unit at a position while it is being worked on, such as a
+	 * listing's title. Empty when the section's label says enough.
+	 *
+	 * @param Blueprint_Context $context The run context.
+	 * @param int               $index   The unit's position.
+	 *
+	 * @return string
+	 */
+	public function get_item_label( Blueprint_Context $context, int $index ): string {
+		$items = $this->get_items( $context );
+
+		return isset( $items[ $index ] ) && is_array( $items[ $index ] ) ? $this->item_label( $items[ $index ] ) : '';
+	}
+
+	/**
+	 * The name of one unit. Override in a section whose units have names.
+	 *
+	 * @param array $item The unit, as get_items() returned it.
+	 *
+	 * @return string
+	 */
+	protected function item_label( array $item ): string {
+		return '';
 	}
 
 	/**

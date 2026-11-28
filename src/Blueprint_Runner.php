@@ -106,9 +106,12 @@ final class Blueprint_Runner {
 
 			if ( $total > 0 ) {
 				$plan[] = [
-					'key'   => $section->get_key(),
-					'label' => $section->get_label(),
-					'total' => $total,
+					'key'    => $section->get_key(),
+					'label'  => $section->get_label(),
+					'total'  => $total,
+					// Not part of the interface, so a section written before
+					// weights existed still plans.
+					'weight' => method_exists( $section, 'get_weight' ) ? $section->get_weight() : 1,
 				];
 			}
 		}
@@ -145,9 +148,12 @@ final class Blueprint_Runner {
 	 *
 	 * @return array {
 	 *     @type bool   $done      True when nothing is left.
-	 *     @type string $label     What was just being worked on.
+	 *     @type string $label     The section being worked on next, or the last one.
+	 *     @type string $detail    The unit being worked on next, when it has a name.
 	 *     @type int    $processed Units handled so far.
 	 *     @type int    $total     Units in the whole run.
+	 *     @type int    $work_done  Weighted units handled so far.
+	 *     @type int    $work_total Weighted units in the whole run.
 	 * }
 	 */
 	public static function step( Blueprint_Run $run ): array {
@@ -160,10 +166,13 @@ final class Blueprint_Runner {
 			$run->save();
 
 			return [
-				'done'      => true,
-				'label'     => '',
-				'processed' => $total,
-				'total'     => $total,
+				'done'       => true,
+				'label'      => '',
+				'detail'     => '',
+				'processed'  => $total,
+				'total'      => $total,
+				'work_done'  => 1,
+				'work_total' => 1,
 			];
 		}
 
@@ -206,11 +215,43 @@ final class Blueprint_Runner {
 			do_action( 'ayecode_blueprint_applied', $run );
 		}
 
+		// Whoever is watching sees this while the next step runs, so it names what
+		// that step will be working on, not what this one finished.
+		$next   = $done ? $entry : $plan[ $at ];
+		$detail = '';
+
+		if ( ! $done ) {
+			$upcoming = Blueprint_Registry::section( (string) $run->get( 'product' ), (string) $next['key'] );
+			$name     = $upcoming && method_exists( $upcoming, 'get_item_label' ) ? (string) $upcoming->get_item_label( new Blueprint_Context( $run ), $offset ) : '';
+
+			if ( '' !== $name ) {
+				/* translators: 1: the name of the thing being created, 2: its position, 3: how many there are. */
+				$detail = sprintf( __( '%1$s (%2$d of %3$d)', 'ayecode-connect' ), $name, $offset + 1, (int) $next['total'] );
+			}
+		}
+
+		$work_done  = 0;
+		$work_total = 0;
+
+		foreach ( $plan as $index => $planned ) {
+			$weight      = max( 1, (int) ( $planned['weight'] ?? 1 ) );
+			$work_total += (int) $planned['total'] * $weight;
+
+			if ( $index < $at ) {
+				$work_done += (int) $planned['total'] * $weight;
+			} elseif ( $index === $at ) {
+				$work_done += $offset * $weight;
+			}
+		}
+
 		return [
-			'done'      => $done,
-			'label'     => (string) $entry['label'],
-			'processed' => $processed,
-			'total'     => $total,
+			'done'       => $done,
+			'label'      => (string) $next['label'],
+			'detail'     => $detail,
+			'processed'  => $processed,
+			'total'      => $total,
+			'work_done'  => $work_done,
+			'work_total' => $work_total,
 		];
 	}
 

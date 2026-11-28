@@ -42,6 +42,15 @@ abstract class Setup_Builder extends Setup_Wizard {
 	 *                            answer carries its own done_url.
 	 *  - exit_url     (string)   Where "Skip setup" goes.
 	 *  - can_undo     (bool)     Whether there is an earlier run to start over from.
+	 *  - planning     (array)    How the wait for the plan is shown: seconds (how long a
+	 *                            plan usually takes), lines (what is being worked out,
+	 *                            in order, shown one at a time over that time) and
+	 *                            share (percent of the bar the planning stage takes,
+	 *                            default 65).
+	 *  - connect      (array)    Offer AyeCode Connect: show, text (the line beside the
+	 *                            link) and codes (generate tool error codes that a
+	 *                            connected site would not get; the error then carries
+	 *                            the connect button).
 	 *
 	 * See docs/dev/setup-builder.md.
 	 *
@@ -72,8 +81,30 @@ abstract class Setup_Builder extends Setup_Wizard {
 				'done_url'     => '',
 				'exit_url'     => admin_url(),
 				'can_undo'     => false,
+				'connect'      => [],
+				'planning'     => [],
 			]
 		);
+
+		$builder['planning'] = wp_parse_args(
+			(array) $builder['planning'],
+			[
+				'seconds' => 30,
+				'lines'   => [],
+				'share'   => 65,
+			]
+		);
+
+		$builder['connect'] = wp_parse_args(
+			(array) $builder['connect'],
+			[
+				'show'  => false,
+				'text'  => '',
+				'codes' => [],
+			]
+		);
+
+		$builder['connect']['connected'] = $this->is_site_connected();
 
 		$builder['tools'] = wp_parse_args(
 			(array) $builder['tools'],
@@ -121,11 +152,19 @@ abstract class Setup_Builder extends Setup_Wizard {
 				'describe_first' => __( 'Say what you want to build first.', 'ayecode-connect' ),
 				'building'       => __( 'Building', 'ayecode-connect' ),
 				'planning'       => __( 'Working out the plan', 'ayecode-connect' ),
+				/* translators: %s: what the plan holds, such as "8 listings and 6 categories in Dublin". */
+				'planned'        => __( 'Plan ready: %s', 'ayecode-connect' ),
+				'stage_planning' => __( 'Planning', 'ayecode-connect' ),
+				'stage_building' => __( 'Building', 'ayecode-connect' ),
+				'time_hint'      => __( 'This usually takes under a minute.', 'ayecode-connect' ),
 				/* translators: %s: a place name. */
 				'in_place'       => __( 'in %s', 'ayecode-connect' ),
 				'near_me'        => __( 'Near me', 'ayecode-connect' ),
 				'locating'       => __( 'Finding you...', 'ayecode-connect' ),
-				'undo_setup'     => __( 'Start over. This removes everything setup created last time and nothing else.', 'ayecode-connect' ),
+				'undo_setup'     => __( 'Start over. This removes everything setup created and nothing else.', 'ayecode-connect' ),
+				'replaces_setup' => __( 'Building again first removes everything setup created before.', 'ayecode-connect' ),
+				'replacing'      => __( 'Removing the earlier setup', 'ayecode-connect' ),
+				'connect_site'   => __( 'Connect site', 'ayecode-connect' ),
 				'undoing'        => __( 'Removing what setup created...', 'ayecode-connect' ),
 				'request_failed' => __( 'That did not work. Please try again.', 'ayecode-connect' ),
 			]

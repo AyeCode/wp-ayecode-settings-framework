@@ -26,6 +26,13 @@ class Blueprint_Theme_Section extends Abstract_Blueprint_Section {
 	protected $batch_size = 1;
 
 	/**
+	 * An install or a switch takes as long as many small writes.
+	 *
+	 * @var int
+	 */
+	protected $weight = 10;
+
+	/**
 	 * @inheritdoc
 	 */
 	public function get_label(): string {

@@ -41,4 +41,16 @@ if ( ! defined( 'ABSPATH' ) ) {
     #wpbody-content > *:not(.bsui) {
         display: none !important;
     }
+
+    /*
+     * Hiding the WordPress menu and toolbar is not enough where something replaces
+     * them with its own (a host's admin shell, for one): its bar and sidebar are not
+     * ours to name. Pinning the page to the viewport covers whatever is there. It
+     * stays under the Bootstrap modal layers so dialogs still open on top.
+     */
+    #wpbody-content > .bsui {
+        position: fixed !important;
+        inset: 0 !important;
+        z-index: 1040 !important;
+    }
 </style>

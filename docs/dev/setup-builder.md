@@ -55,7 +55,9 @@ class My_Setup extends \AyeCode\SettingsFramework\Setup_Builder {
 }
 ```
 
-`privacy_note` is the only value printed as HTML, after `wp_kses_post()`. Everything else is printed as text. The screen has no stylesheet of its own: it is a dotted ground (`bg-dotted`), the wizard header without its own ground and shadow, and Bootstrap utilities, with its orange from the warning color. With `can_undo` on, the screen offers to start over, which runs the undo tool for the most recent run.
+`privacy_note` is the only value printed as HTML, after `wp_kses_post()`. Everything else is printed as text. The screen has no stylesheet of its own: it is a dotted ground (`bg-dotted`), the wizard header without its own ground and shadow, and Bootstrap utilities, with its orange from the warning color. With `can_undo` on, the screen offers to start over, which runs the undo tool with `all` so every earlier run is removed, newest first. Building again does the same before it applies the new plan, once the plan has arrived, so two builds never mix; a line under the button says so.
+
+`connect` offers AyeCode Connect: `show` turns it on, `text` is the line shown under the input beside a "Connect site" link, and `codes` lists the generate tool's error codes that a connected site would not have had (a used up free allowance, for one). An error with one of those codes carries the connect button. Nothing is offered on a site that is already connected.
 
 ---
 
@@ -67,6 +69,8 @@ class My_Setup extends \AyeCode\SettingsFramework\Setup_Builder {
 | `locate` | No | `latitude` and `longitude`, rounded to two decimal places | `place`, the name of that spot, such as a city |
 | `apply` | Defaults to `blueprint_apply` | The blueprint, and `options.exclude` | The usual apply answer |
 | `undo` | Defaults to `blueprint_undo` | Nothing | The usual undo answer |
+
+A plan that takes time to write does not have to be returned in one call. `generate` may return `pending: true` with a `request_id` and, optionally, `poll_after` in seconds. The screen then calls it again with the same input plus `request_id`, never faster than every 2 seconds, until it returns a `blueprint` or fails. After 5 minutes the screen calls once more with `timed_out: true` and no `request_id`, so the tool can answer with whatever it falls back to. No call should wait on a remote service itself.
 
 `generate` creates nothing. Return `failed()` with a message the person can act on and the screen goes back to the question with it.
 
@@ -99,7 +103,20 @@ Tick it by default only where switching costs the site nothing. Leave `show` off
 
 ## After the build
 
-The screen leaves for `done_url`. That is where to say what happened and what to do next, on the thing that was built. Two actions tell the product when to start and stop doing so:
+The screen leaves for `done_url`. A blueprint can change addresses while it is applied (a renamed archive, for example), so the configured value can be out of date by the end. Return the right one from the `ayecode_blueprint_done_url` filter (`$url`, `$run`) and the apply tool's last answer carries it, which the screen prefers. That is where to say what happened and what to do next, on the thing that was built. Two actions tell the product when to start and stop doing so:
 
 - `ayecode_blueprint_applied` fires with the finished `Blueprint_Run`.
 - `ayecode_blueprint_undone` fires when a run has been undone and removed.
+
+## Progress
+
+The building view has two stages over one bar: Planning takes the first `planning.share` percent (65 by default) and Building the rest.
+
+While the plan is written the generate tool usually has nothing to report, so the screen keeps time itself. `planning.seconds` is how long a plan usually takes: the bar eases towards the end of its stage, fast at first and ever slower, and never gets there before the plan does. `planning.lines` are shown one at a time, spread evenly over that time. They describe what a plan involves; they are not reports from the service.
+
+A generate tool that does know how far the plan has got can say so in its `pending` answer: `plan_progress` (0 to 100) and `plan_stage` (a line to show). From the first answer that carries either, the screen follows those and stops its own clock.
+
+When the plan arrives, its `summary` (one line, such as "8 listings and 6 categories in Dublin") replaces the planning line as "Plan ready: ...".
+
+During the build the bar follows the apply tool's progress, which is counted in weighted units. A section sets `protected $weight` (default 1) to how long one of its units takes next to a quick one, so a section that downloads images moves the bar as evenly as one that writes options. A section whose units have names overrides `item_label( array $item )`; the name and position are returned by each apply step as `detail` ("Blue Door Cafe (3 of 8)") and shown under the current step.
+

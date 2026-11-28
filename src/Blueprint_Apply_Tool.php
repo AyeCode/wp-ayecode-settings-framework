@@ -25,9 +25,10 @@ class Blueprint_Apply_Tool extends Abstract_Tool {
 
 	/**
 	 * Seconds one step keeps working before it hands back. Short, so whoever is
-	 * watching sees progress every few seconds, and well inside any request timeout.
+	 * watching sees the bar move and most items named as they go in, and well
+	 * inside any request timeout.
 	 */
-	const TIME_BUDGET = 3;
+	const TIME_BUDGET = 1;
 
 	/**
 	 * @inheritdoc
@@ -129,16 +130,35 @@ class Blueprint_Apply_Tool extends Abstract_Tool {
 		} while ( ! $progress['done'] && ( microtime( true ) - $started ) < self::TIME_BUDGET );
 
 		if ( ! $progress['done'] ) {
-			return $this->step( $progress['label'], $request->get_step() + 1, $progress['processed'], $progress['total'] );
+			// Progress is counted in weighted units, so the bar moves at an even
+			// pace through quick sections and slow ones alike.
+			return $this->step( $progress['label'], $request->get_step() + 1, $progress['work_done'], $progress['work_total'], [ 'detail' => $progress['detail'] ] );
 		}
+
+		/**
+		 * Filters where to send someone once a blueprint is applied.
+		 *
+		 * A blueprint can change addresses, so an address worked out before the
+		 * run may no longer exist. Empty leaves the caller's own choice in place.
+		 *
+		 * @param string        $url The address. Empty by default.
+		 * @param Blueprint_Run $run The finished run.
+		 */
+		$done_url = (string) apply_filters( 'ayecode_blueprint_done_url', '', $run );
 
 		return $this->done(
 			__( 'Your site is ready.', 'ayecode-connect' ),
-			[
-				'blueprint_run' => $run->get_id(),
-				'created'       => $run->count_records(),
-				'skipped'       => (array) $run->get( 'skipped' ),
-			]
+			array_filter(
+				[
+					'blueprint_run' => $run->get_id(),
+					'created'       => $run->count_records(),
+					'skipped'       => (array) $run->get( 'skipped' ),
+					'done_url'      => esc_url_raw( $done_url ),
+				],
+				static function ( $value ) {
+					return '' !== $value;
+				}
+			)
 		);
 	}
 

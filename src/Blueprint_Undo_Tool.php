@@ -44,6 +44,11 @@ class Blueprint_Undo_Tool extends Abstract_Tool {
 				'description' => __( 'The run to undo. Defaults to the most recent one.', 'ayecode-connect' ),
 				'default'     => '',
 			],
+			'all'           => [
+				'type'        => 'boolean',
+				'description' => __( 'Undo every run of this product, newest first, so the site is as it was before the first one.', 'ayecode-connect' ),
+				'default'     => false,
+			],
 		];
 	}
 
@@ -53,26 +58,48 @@ class Blueprint_Undo_Tool extends Abstract_Tool {
 	public function run( Tool_Request $request ): Tool_Result {
 		$product = $request->get_product();
 		$id      = (string) $request->get_arg( 'blueprint_run', '' );
+		$all     = '' === $id && (bool) $request->get_arg( 'all', false );
 		$run     = '' !== $id ? Blueprint_Run::load( $id ) : Blueprint_Run::latest( $product );
 
 		if ( ! $run || $run->get( 'product' ) !== $product ) {
 			return $this->failed( __( 'There is no blueprint run to undo.', 'ayecode-connect' ), 'asf_blueprint_run_missing' );
 		}
 
-		$total = 0 === $request->get_step() ? count( (array) $run->get( 'records' ) ) : $request->get_total();
-		$state = Blueprint_Runner::undo_step( $run );
+		$total = $request->get_total();
 
-		if ( $state['done'] ) {
+		if ( 0 === $request->get_step() ) {
+			$total = 0;
+
+			foreach ( $all ? Blueprint_Run::all( $product ) : [ $run ] as $counted ) {
+				$total += count( (array) $counted->get( 'records' ) );
+			}
+		}
+
+		$state     = Blueprint_Runner::undo_step( $run );
+		$remaining = $state['remaining'];
+
+		// Newest first: a later run recorded the settings an earlier one left, so
+		// only this order puts back what was there before the first.
+		if ( $all ) {
+			foreach ( Blueprint_Run::all( $product ) as $earlier ) {
+				if ( $earlier->get_id() !== $run->get_id() ) {
+					$remaining += count( (array) $earlier->get( 'records' ) );
+				}
+			}
+		}
+
+		if ( $state['done'] && ( ! $all || ! Blueprint_Run::latest( $product ) ) ) {
 			return $this->done( __( 'Everything the blueprint created has been removed.', 'ayecode-connect' ) );
 		}
 
 		return $this->step(
 			__( 'Removing what the blueprint created...', 'ayecode-connect' ),
 			$request->get_step() + 1,
-			$total - $state['remaining'],
+			max( 0, $total - $remaining ),
 			$total,
 			// Pinned on the first step so a later step cannot drift to a newer run.
-			[ 'blueprint_run' => $run->get_id() ]
+			// When every run is going there is nothing to drift to.
+			$all ? [ 'all' => true ] : [ 'blueprint_run' => $run->get_id() ]
 		);
 	}
 }

@@ -138,7 +138,34 @@
     "image": {
       "description": "Either a direct URL or tags resolved against a hosted image library.",
       "oneOf": [
-        { "type": "object", "required": ["url"], "properties": { "url": { "type": "string", "format": "uri" }, "alt": { "type": "string" } }, "additionalProperties": false },
+        {
+          "type": "object",
+          "required": ["url"],
+          "properties": {
+            "url": { "type": "string", "pattern": "^#?https?://[^\\s#]+$", "maxLength": 2048, "description": "An https address is downloaded and stored on the site. A leading # keeps the image external: it is shown from that address and never downloaded." },
+            "alt": { "type": "string" },
+            "title": { "type": "string" },
+            "caption": { "type": "string" },
+            "width": { "type": "integer", "minimum": 1 },
+            "height": { "type": "integer", "minimum": 1 },
+            "sizes": {
+              "type": "object",
+              "description": "Smaller versions of an external image, keyed by WordPress size name. Each file sits in the same folder as url.",
+              "maxProperties": 10,
+              "additionalProperties": {
+                "type": "object",
+                "required": ["file", "width", "height"],
+                "properties": {
+                  "file": { "type": "string", "pattern": "^[^/\\\\#?\\s]+$" },
+                  "width": { "type": "integer", "minimum": 1 },
+                  "height": { "type": "integer", "minimum": 1 }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
         { "type": "object", "required": ["tags"], "properties": { "tags": { "type": "array", "minItems": 1, "maxItems": 5, "items": { "type": "string" } }, "alt": { "type": "string" } }, "additionalProperties": false }
       ]
     },

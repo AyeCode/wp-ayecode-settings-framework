@@ -33,7 +33,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<div x-show="view === 'ask'">
 					<h1 class="display-5 text-center fw-bold mb-4" x-text="cfg.heading"></h1>
 
-					<div class="alert alert-warning" role="alert" x-show="error" x-text="error"></div>
+					<!-- The flex row sits inside the alert: d-flex on the alert itself would beat x-show -->
+					<div class="alert alert-warning" role="alert" x-show="error">
+						<div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+							<span x-text="error"></span>
+							<button type="button" class="btn btn-sm btn-warning text-nowrap" x-show="needsConnect" :disabled="isConnecting" @click="connectSite()"
+							        x-text="isConnecting ? strings.connecting : strings.connect_site"></button>
+						</div>
+					</div>
 
 					<form class="bg-body border border-5 border-warning-subtle rounded-4 shadow p-3 ps-4" @submit.prevent="build()">
 						<div class="d-flex align-items-start gap-2">
@@ -75,6 +82,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 						</label>
 					</template>
 
+					<p class="text-center small text-body-secondary mt-3 mb-0" x-show="cfg.can_undo" x-text="strings.replaces_setup"></p>
+
+					<p class="text-center small text-body-secondary mt-3 mb-0" x-show="canConnect && !needsConnect">
+						<span x-text="cfg.connect.text"></span>
+						<button type="button" class="btn btn-link btn-sm align-baseline p-0" :disabled="isConnecting" @click="connectSite()"
+						        x-text="isConnecting ? strings.connecting : strings.connect_site"></button>
+					</p>
+
 					<p class="text-center small text-body-secondary mt-3 mb-0">
 						<span x-show="cfg.privacy_note" x-html="cfg.privacy_note"></span>
 						<a class="text-body-secondary ms-1" :href="cfg.exit_url" x-text="strings.skip_setup"></a>
@@ -92,15 +107,39 @@ if ( ! defined( 'ABSPATH' ) ) {
 						<span x-text="strings.building"></span>
 						<strong class="text-body" x-text="building"></strong>
 					</p>
-					<div class="progress mb-4" role="progressbar" :aria-valuenow="progress" aria-valuemin="0" aria-valuemax="100">
-						<div class="progress-bar bg-warning" :style="'width:' + progress + '%'"></div>
+					<!-- The two stages, over the part of the bar each one takes -->
+					<div class="d-flex small mb-2">
+						<div class="d-flex align-items-center gap-2" :style="'width:' + planShare + '%'"
+						     :class="stage === 'planning' ? 'fw-semibold text-body' : 'text-body-secondary'">
+							<i class="fa-solid fa-circle-check text-success" x-show="stage !== 'planning'"></i>
+							<span class="badge rounded-pill text-bg-warning text-white" x-show="stage === 'planning'">1</span>
+							<span x-text="strings.stage_planning"></span>
+						</div>
+						<div class="d-flex align-items-center gap-2 flex-fill"
+						     :class="stage === 'building' && !finished ? 'fw-semibold text-body' : 'text-body-secondary'">
+							<i class="fa-solid fa-circle-check text-success" x-show="finished"></i>
+							<span class="badge rounded-pill" x-show="!finished" :class="stage === 'building' ? 'text-bg-warning text-white' : 'text-bg-secondary'">2</span>
+							<span x-text="strings.stage_building"></span>
+						</div>
 					</div>
+					<div class="progress mb-2" role="progressbar" :aria-valuenow="progress" aria-valuemin="0" aria-valuemax="100">
+						<!-- The width is eased so a step forward slides instead of jumping -->
+						<div class="progress-bar bg-warning" :class="finished ? '' : 'progress-bar-striped progress-bar-animated'"
+						     :style="'width:' + progress + '%; transition: width 1.2s ease-out;'"></div>
+					</div>
+					<p class="text-center small text-body-secondary mb-4" x-text="strings.time_hint"></p>
 					<ul class="list-unstyled d-flex flex-column gap-2 mx-auto mb-0" style="width: fit-content;">
 						<template x-for="(step, index) in doing" :key="index">
 							<li class="d-flex align-items-center gap-2" :class="index === doing.length - 1 && !finished ? 'fw-semibold' : ''">
 								<i class="fa-solid fa-circle-check text-success" x-show="index < doing.length - 1 || finished"></i>
 								<span class="spinner-border spinner-border-sm text-warning" x-show="index === doing.length - 1 && !finished"></span>
-								<span x-text="step"></span>
+								<span>
+									<span x-text="step"></span>
+									<!-- A template, not x-show: d-block would beat it and print the name under every step -->
+									<template x-if="detail && index === doing.length - 1 && !finished">
+										<span class="d-block small fw-normal text-body-secondary" x-text="detail"></span>
+									</template>
+								</span>
 							</li>
 						</template>
 					</ul>
