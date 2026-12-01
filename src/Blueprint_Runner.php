@@ -71,6 +71,10 @@ final class Blueprint_Runner {
 			return new \WP_Error( 'asf_blueprint_not_enabled', __( 'Blueprints are not enabled for this product.', 'ayecode-connect' ), [ 'status' => 404 ] );
 		}
 
+		// First of all, so review edits and the schema see one place for the design
+		// whichever way the blueprint was written.
+		$blueprint = self::upgrade_design( $blueprint );
+
 		// Review edits are applied before anything is checked, so an edited blueprint
 		// has to pass exactly what an unedited one does.
 		if ( ! empty( $options['set'] ) || ! empty( $options['exclude'] ) ) {
@@ -139,6 +143,48 @@ final class Blueprint_Runner {
 		}
 
 		return $run;
+	}
+
+	/**
+	 * Copies a design written the old way, as `theme.kit`, to the top-level `design`
+	 * key. `theme.kit` only ever held a BlockStrap design kit, so that is the builder.
+	 * It is left in place: nothing reads it any more, and a blueprint that is stored
+	 * or sent on stays as it was written.
+	 *
+	 * @param array $blueprint The blueprint.
+	 *
+	 * @return array
+	 */
+	private static function upgrade_design( array $blueprint ): array {
+		$theme = isset( $blueprint['theme'] ) && is_array( $blueprint['theme'] ) ? $blueprint['theme'] : [];
+		$kit   = isset( $theme['kit'] ) && is_array( $theme['kit'] ) ? $theme['kit'] : [];
+
+		if ( isset( $blueprint['design'] ) || empty( $kit['slug'] ) || ! is_string( $kit['slug'] ) || 'no' === ( $theme['activate'] ?? '' ) ) {
+			return $blueprint;
+		}
+
+		// The old slot took any string. One the new slot would refuse is dropped
+		// here, so a blueprint that used to validate still does.
+		if ( ! preg_match( '/^[a-z0-9][a-z0-9-]{0,59}$/', $kit['slug'] ) ) {
+			return $blueprint;
+		}
+
+		$design = [
+			'builder' => 'blockstrap',
+			'name'    => $kit['slug'],
+		];
+
+		if ( isset( $kit['version'] ) && is_string( $kit['version'] ) ) {
+			$design['version'] = $kit['version'];
+		}
+
+		if ( isset( $kit['pro'] ) && is_bool( $kit['pro'] ) ) {
+			$design['pro'] = $kit['pro'];
+		}
+
+		$blueprint['design'] = $design;
+
+		return $blueprint;
 	}
 
 	/**
@@ -259,20 +305,30 @@ final class Blueprint_Runner {
 	 * Undoes the next batch of a run's records, newest first, so listings go before
 	 * the categories and users they point at.
 	 *
-	 * @param Blueprint_Run $run The run.
+	 * @param Blueprint_Run $run  The run.
+	 * @param string[]      $keep Section keys whose records are left in place and
+	 *                            forgotten: what they created stays on the site and
+	 *                            no later undo touches it. A top-level key such as
+	 *                            `my_product` covers every section under it.
 	 *
 	 * @return array {
 	 *     @type bool $done      True when every record has been undone.
 	 *     @type int  $remaining Records still to undo.
 	 * }
 	 */
-	public static function undo_step( Blueprint_Run $run ): array {
+	public static function undo_step( Blueprint_Run $run, array $keep = [] ): array {
 		$records = (array) $run->get( 'records' );
 		$context = new Blueprint_Context( $run );
 		$product = (string) $run->get( 'product' );
+		$keep    = array_filter( array_map( 'strval', $keep ) );
 
 		for ( $i = 0; $i < self::UNDO_BATCH && $records; $i++ ) {
 			$record = (array) array_pop( $records );
+			$key    = (string) ( $record['section'] ?? '' );
+
+			if ( $keep && ( in_array( $key, $keep, true ) || in_array( (string) strtok( $key, '.' ), $keep, true ) ) ) {
+				continue;
+			}
 
 			if ( ! self::undo_generic( $run, $record ) ) {
 				$section = Blueprint_Registry::section( $product, (string) ( $record['section'] ?? '' ) );

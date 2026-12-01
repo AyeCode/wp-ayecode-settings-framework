@@ -220,7 +220,7 @@ Registered as `wp {cli_command} tool` when `cli_command` is set.
 ```bash
 wp geodir tool list [--group=<group>] [--format=<format>]
 wp geodir tool describe <id> [--format=<format>]
-wp geodir tool run <id> [--<arg>=<value>...] [--file=<path>] [--single-step] [--step=<n>] [--run_id=<id>] [--yes]
+wp geodir tool run <id> [--<arg>=<value>...] [--file=<path>] [--single-step] [--step=<n>] [--run_id=<id>] [--yes] [--format=json] [--result-file=<path>]
 ```
 
 - Flags are mapped onto `args_schema()`; both `--my_arg` and `--my-arg` are accepted. Flags the schema does not declare are ignored, so a typo cannot become an argument.
@@ -228,9 +228,32 @@ wp geodir tool run <id> [--<arg>=<value>...] [--file=<path>] [--single-step] [--
 - `run` drives the tool to completion with a progress bar for batched tools, and no time budget.
 - `--single-step` runs one step and prints the `--step` / `--run_id` needed to resume.
 - `--yes` skips the confirmation prompt.
+- An argument the schema types as `object` or `array` takes JSON: `--options='{"sample_listings":false}'`. An `array` also takes a comma separated list: `--keep=design,theme`.
+- `file`, `single-step`, `step`, `run_id`, `yes`, `format`, `result-file` and `group` belong to the command. A tool argument with one of those names cannot be set from the CLI.
 
 ```bash
 wp geodir tool run import_posts --file=./posts.csv --overwrite=1 --yes
+```
+
+### Reading the result
+
+By default `run` prints a progress bar and a `Success:` line, which says nothing about what the tool returned. Two flags hand back the result itself, `Tool_Result::to_array()`, the same shape the REST route answers with:
+
+| Flag | Does |
+|---|---|
+| `--format=json` | Prints the final result as one line of JSON on stdout and nothing else: no progress bar, no step messages, no `Success:` line, no `File:` line. |
+| `--result-file=<path>` | Writes the same JSON to the path, pretty printed. Works with or without `--format`. |
+
+- The final result is the last step's. Extras the tool returned sit at the top level beside `success`, `message`, `progress`, `next_step`, `total`, `file` and `run_id`.
+- The exit code is 0 when `success` is true. On a failure the JSON is still printed and written, with `success: false`, `message` and `code`, and the command exits 1.
+- A paused `--single-step` run prints that step's JSON the same way, with `next_step` and `run_id` to resume from.
+- Without `--format=json` the output is unchanged, plus a `Result: <path>` line when `--result-file` is given.
+
+**Scripts should read the file, not stdout.** PHP notices and deprecation lines can reach stdout on some setups, and one of them is enough to break a pipe into `jq`.
+
+```bash
+wp geodir tool run blueprint_apply --file=site.json --yes --result-file=/tmp/apply.json
+jq '.success, .created, .skipped' /tmp/apply.json
 ```
 
 ## The admin UI

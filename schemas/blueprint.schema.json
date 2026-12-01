@@ -12,6 +12,7 @@
     "site": { "$ref": "#/$defs/site" },
     "plugins": { "type": "array", "maxItems": 30, "items": { "$ref": "#/$defs/plugin" } },
     "theme": { "$ref": "#/$defs/theme" },
+    "design": { "$ref": "#/$defs/design" },
     "users": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/user" } },
     "pages": { "type": "array", "maxItems": 30, "items": { "$ref": "#/$defs/page" } },
     "menus": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/menu" } }
@@ -107,6 +108,7 @@
         "kit": {
           "type": "object",
           "required": ["slug"],
+          "description": "Deprecated: use the top-level design key. Still read: a blueprint with a kit and no design is applied as design { builder: blockstrap, name: the kit slug }.",
           "properties": {
             "slug": { "type": "string" },
             "version": { "type": "string" },
@@ -114,6 +116,19 @@
           },
           "additionalProperties": false
         }
+      },
+      "additionalProperties": false
+    },
+
+    "design": {
+      "type": "object",
+      "required": ["builder", "name"],
+      "description": "The look of the site: a named design applied by a page builder integration. Skipped with a note when nothing on this site handles the builder.",
+      "properties": {
+        "builder": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$", "description": "Who applies it. blockstrap is a BlockStrap design kit." },
+        "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,59}$", "description": "The design's slug in that builder's library." },
+        "version": { "type": "string" },
+        "pro": { "type": "boolean" }
       },
       "additionalProperties": false
     },
@@ -179,6 +194,7 @@
         "title": { "type": "string" },
         "slug": { "type": "string" },
         "content": { "type": "string", "description": "Block markup." },
+        "design_page": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,59}$", "description": "The page's content comes with the design: its page of this name. The slug must equal this name." },
         "status": { "enum": ["publish", "draft"] }
       },
       "additionalProperties": false
@@ -201,7 +217,7 @@
         "title": { "type": "string" },
         "page": { "$ref": "#/$defs/ref", "description": "ref of a page in pages." },
         "target": { "type": "string", "description": "A product target such as geodirectory:archive:gd_place. The product resolves it through the ayecode_blueprint_menu_target filter." },
-        "url": { "type": "string" },
+        "url": { "type": "string", "description": "A full http or https address, or a path from the site root such as /jobs/, which is joined to this site's home address." },
         "children": { "type": "array", "items": { "$ref": "#/$defs/menu_item" } }
       },
       "additionalProperties": false

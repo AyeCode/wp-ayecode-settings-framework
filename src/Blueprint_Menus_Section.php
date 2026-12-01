@@ -152,6 +152,12 @@ class Blueprint_Menus_Section extends Abstract_Blueprint_Section {
 		}
 
 		if ( ! empty( $item['url'] ) ) {
+			// A path from the site root, which is how an export writes a link inside
+			// the site it came from, lands on this site instead.
+			if ( 0 === strpos( (string) $item['url'], '/' ) && 0 !== strpos( (string) $item['url'], '//' ) ) {
+				$item['url'] = home_url( (string) $item['url'] );
+			}
+
 			// Links only: a blueprint may not put a javascript:, data: or other scheme in a menu.
 			$url = esc_url_raw( (string) $item['url'], [ 'http', 'https' ] );
 

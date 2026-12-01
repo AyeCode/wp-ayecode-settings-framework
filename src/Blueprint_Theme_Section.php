@@ -3,8 +3,9 @@
  * Blueprint Theme Section
  *
  * Switches to the theme a blueprint asks for, installing it from WordPress.org when
- * it is missing, then hands the blueprint's kit to whatever applies kits. Only themes
- * the product has allowed can be asked for, and undo switches back.
+ * it is missing. Only themes the product has allowed can be asked for, and undo
+ * switches back. The look that goes on top of the theme is the `design` key, applied
+ * by Blueprint_Design_Section.
  *
  * Whether the section runs at all is the person's choice: a screen that offers the
  * design as an option leaves `theme` out of the blueprint when it is declined.
@@ -36,7 +37,7 @@ class Blueprint_Theme_Section extends Abstract_Blueprint_Section {
 	 * @inheritdoc
 	 */
 	public function get_label(): string {
-		return __( 'Applying the design', 'ayecode-connect' );
+		return __( 'Setting up the theme', 'ayecode-connect' );
 	}
 
 	/**
@@ -92,15 +93,8 @@ class Blueprint_Theme_Section extends Abstract_Blueprint_Section {
 			$context->record( 'theme', $previous, [ 'switched_to' => $slug ] );
 		}
 
-		if ( ! empty( $item['kit'] ) && is_array( $item['kit'] ) ) {
-			/**
-			 * Fires when a blueprint's kit should be applied to the active theme.
-			 *
-			 * @param array             $kit     The blueprint kit: slug, and optionally version and pro.
-			 * @param Blueprint_Context $context The run context.
-			 */
-			do_action( 'ayecode_blueprint_apply_kit', $item['kit'], $context );
-		}
+		// theme.kit is the old place for a design. Blueprint_Runner::prepare() copies
+		// it to the top-level design key, which Blueprint_Design_Section applies.
 	}
 
 	/**

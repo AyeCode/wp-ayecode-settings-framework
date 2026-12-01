@@ -126,8 +126,9 @@ class Blueprint_Apply_Tool extends Abstract_Tool {
 		$started = microtime( true );
 
 		do {
+			$recorded = count( (array) $run->get( 'records' ) );
 			$progress = Blueprint_Runner::step( $run );
-		} while ( ! $progress['done'] && ( microtime( true ) - $started ) < self::TIME_BUDGET );
+		} while ( ! $progress['done'] && ! self::changed_code( $run, $recorded ) && ( microtime( true ) - $started ) < self::TIME_BUDGET );
 
 		if ( ! $progress['done'] ) {
 			// Progress is counted in weighted units, so the bar moves at an even
@@ -160,6 +161,31 @@ class Blueprint_Apply_Tool extends Abstract_Tool {
 				}
 			)
 		);
+	}
+
+	/**
+	 * Whether the step just taken activated a plugin or switched theme.
+	 *
+	 * Code that became active during this PHP request is not loaded in it, so its
+	 * hooks are missing. The design section asks a builder plugin to apply the
+	 * design, and the product sections may need an addon the blueprint installed.
+	 * Handing back here lets the next step start in a fresh request with all of it
+	 * loaded. WP-CLI drives every step in one process, so there the plugins have to
+	 * be active before the run starts.
+	 *
+	 * @param Blueprint_Run $run      The run.
+	 * @param int           $recorded How many records the run held before the step.
+	 *
+	 * @return bool
+	 */
+	private static function changed_code( Blueprint_Run $run, int $recorded ): bool {
+		foreach ( array_slice( (array) $run->get( 'records' ), $recorded ) as $record ) {
+			if ( in_array( $record['section'] ?? '', [ 'plugins', 'theme' ], true ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**

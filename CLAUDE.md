@@ -51,7 +51,9 @@ The framework bootstraps itself in `__construct()` → `init()`, which instantia
 Registration is opt-in per product. `Settings_Framework::handle_tool_action()` bridges to the registry when the page's product owns a tool of that name, and otherwise falls through to `asf_execute_tool_{page_slug}` exactly as before.
 
 **Blueprints** (`src/Blueprint_*.php`, `src/Abstract_Blueprint_Section.php`, `schemas/blueprint.schema.json`) build on the tools layer. A blueprint is a JSON document describing a site; see `docs/dev/blueprints.md`.
-- `Blueprint_Registry::enable( $product )` registers the four tools (`blueprint_schema`, `blueprint_validate`, `blueprint_apply`, `blueprint_undo`) and the generic sections; products add theirs with `register_section()` and `register_schema()`
+- `Blueprint_Registry::enable( $product )` registers the four tools (`blueprint_schema`, `blueprint_validate`, `blueprint_apply`, `blueprint_undo`) and the generic sections; products add theirs with `register_section()` and `register_schema()`. A fifth tool, `blueprint_export`, is registered only where `AYECODE_BLUEPRINT_EXPORT` is true (demo server, CI, dev sites)
+- `Blueprint_Design_Section` (key `design`, priority 16) applies the look through the `ayecode_blueprint_apply_design` filter; the framework knows no builder. `theme.kit` is the deprecated old slot, copied to `design` in `Blueprint_Runner::prepare()`
+- `Blueprint_Exporter::export()` writes a blueprint from the site: it builds `site`, `pages` (never content) and `menus`, and products add their keys on `ayecode_blueprint_export`. `Blueprint_Export` is the object callbacks get (refs, media tokens, notes)
 - `Blueprint_Schema` composes the base schema with product schemas and validates through WordPress's own validator after inlining `$ref`. `not` and `propertyNames` are dropped there, so those rules live in a section's `check()`
 - `Blueprint_Runner` plans, applies a batch at a time and undoes; `Blueprint_Run` is the stored state (blueprint, cursor, refs, records, skipped) in a non-autoloaded option
 - A blueprint is untrusted input, whoever sends it: sections sanitize what they write, find before they create, and record only what the run created. Undo deletes only objects still stamped with the run id
@@ -89,7 +91,7 @@ AJAX actions are namespaced by `option_name` or `page_slug`:
 
 Registered tools are additionally reachable outside admin-ajax, on the product's own namespace and command:
 - `GET|POST {rest_namespace}/tools[/<id>[/run]]` and `POST {rest_namespace}/tools/upload`
-- `wp {cli_command} tool list|describe|run`
+- `wp {cli_command} tool list|describe|run` (`run --format=json` and `--result-file=<path>` return the tool's result)
 
 ### WordPress Hooks
 

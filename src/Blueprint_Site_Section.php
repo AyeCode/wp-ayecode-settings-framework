@@ -100,6 +100,15 @@ class Blueprint_Site_Section extends Abstract_Blueprint_Section {
 				return;
 			}
 
+			// A posts page only works beside a static front page. Switching to one
+			// with no front page set would take the theme's front page template
+			// off the home page, so the option is left alone. The front page is
+			// written first, so by now it is in place if the blueprint names one.
+			if ( 'page_for_posts' === $name && ! ( 'page' === get_option( 'show_on_front' ) && (int) get_option( 'page_on_front' ) ) ) {
+				$context->skip( $name, __( 'A posts page needs a static front page, and this site has none.', 'ayecode-connect' ) );
+				return;
+			}
+
 			$value = $page_id;
 
 			// A static front page only takes effect with show_on_front set to match.

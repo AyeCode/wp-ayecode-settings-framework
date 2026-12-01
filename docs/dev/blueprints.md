@@ -1,15 +1,18 @@
 # Blueprints
 
-A blueprint is a JSON document that describes a site: its title and options, users, pages, menus, and whatever a product adds (listing types, fields, sample content). The framework validates it, applies it in batches, records everything it creates, and can take it all back out.
+A blueprint is a JSON document that describes a site: its title and options, its design, users, pages, menus, and whatever a product adds (listing types, fields, sample content). The framework validates it, applies it in batches, records everything it creates, and can take it all back out. It can also write one from a site that already exists.
 
 Blueprints are tools, so one registration puts them on the admin UI, a REST route and WP-CLI. See [tools.md](tools.md) for how tools work.
 
 ## Table of Contents
 
 - [Turning it on](#turning-it-on)
-- [The four tools](#the-four-tools)
+- [The tools](#the-tools)
 - [Sending a blueprint](#sending-a-blueprint)
 - [The document](#the-document)
+- [The design](#the-design)
+- [Pages that come with the design](#pages-that-come-with-the-design)
+- [Exporting a blueprint](#exporting-a-blueprint)
 - [Writing a section](#writing-a-section)
 - [Adding a product schema](#adding-a-product-schema)
 - [Parts that need another product](#parts-that-need-another-product)
@@ -28,24 +31,31 @@ use AyeCode\SettingsFramework\Blueprint_Registry;
 Blueprint_Registry::enable( 'my_product' );
 ```
 
-That registers the four tools under the product and the generic sections (`plugins`, `theme`, `users`, `pages`, `site`, `menus`). It then fires `ayecode_blueprint_register` so the product and its addons can add their own sections and schema.
+That registers the tools under the product and the generic sections (`plugins`, `theme`, `design`, `users`, `pages`, `site`, `menus`). It then fires `ayecode_blueprint_register` so the product and its addons can add their own sections and schema.
 
 ---
 
-## The four tools
+## The tools
 
 | Tool | What it does |
 |---|---|
 | `blueprint_schema` | Returns the JSON Schema this site validates against: the base plus every registered product section. |
 | `blueprint_validate` | Checks a blueprint and returns the plan. Changes nothing. |
 | `blueprint_apply` | Applies a blueprint in batches. `dry_run` makes it behave like validate. |
-| `blueprint_undo` | Removes what a run created and restores the options it changed. Defaults to the most recent run. |
+| `blueprint_undo` | Removes what a run created and restores the options it changed. Defaults to the most recent run. `all` undoes every run of the product, `keep` leaves some sections in place (see [Undo](#undo)). |
+| `blueprint_export` | Writes this site as a blueprint. A dev tool, only registered where `AYECODE_BLUEPRINT_EXPORT` is true (see [Exporting a blueprint](#exporting-a-blueprint)). |
 
 They are reachable the same way as any tool:
 
 - REST: `POST {rest_namespace}/tools/blueprint_apply/run`
 - WP-CLI: `wp {cli_command} tool run blueprint_apply --file=site.json`
 - PHP: `Tool_Runner::run_all( 'my_product', 'blueprint_apply', [ 'blueprint' => $array ] )`
+
+On WP-CLI, add `--result-file=<path>` to get what the tool returned (the plan, the created and skipped lists, the exported blueprint) as JSON. See [tools.md](tools.md#reading-the-result).
+
+```bash
+wp geodir tool run blueprint_apply --file=site.json --options='{"exclude":["design"]}' --yes --result-file=/tmp/apply.json
+```
 
 ---
 
@@ -60,7 +70,9 @@ curl -u admin:APPLICATION_PASSWORD \
   https://example.com/wp-json/my-product/v1/tools/blueprint_apply/run
 ```
 
-The first step validates, plans and stores the run on the server, then returns `next_step` and a `run_id`. Call the route again with that `step` and `run_id` until `next_step` is `null`. The blueprint does not need sending again. The final response carries `blueprint_run` (the id to undo), `created` (counts by type) and `skipped` (what was left out, and why).
+The first step validates, plans and stores the run on the server, then returns `next_step` and a `run_id`. Call the route again with that `step` and `run_id` until `next_step` is `null`. The blueprint does not need sending again. The final response carries `blueprint_run` (the id to undo), `created` (counts by record type, for example `{ "option": 2, "post": 41, "design": 1 }`) and `skipped` (a list of `{ what, reason }`: what was left out, and why).
+
+A step that activated a plugin or switched theme ends its request early, whatever is left of its time. Code that became active during a PHP request is not loaded in it, so the next step, which may need that code (the design does), starts in a fresh request. WP-CLI runs every step in one process: there, activate the plugins a blueprint relies on before applying it.
 
 ---
 
@@ -74,6 +86,8 @@ The base schema is `schemas/blueprint.schema.json`. Only `version` and `meta.nam
   "meta": { "name": "Demo site" },
   "requires": { "wp": "6.8", "products": { "my_product": "1.0" } },
   "site": { "title": "Demo", "options": { "front_page": "home" } },
+  "theme": { "slug": "blockstrap", "source": "wporg", "activate": "yes" },
+  "design": { "builder": "blockstrap", "name": "job-board" },
   "users": [ { "ref": "sam", "login": "sam_reviewer" } ],
   "pages": [ { "ref": "home", "title": "Home" } ],
   "menus": [ { "name": "Main", "items": [ { "title": "Home", "page": "home" } ] } ],
@@ -88,6 +102,217 @@ Three rules hold everywhere:
 - **A blueprint is untrusted.** It can arrive from another system. Sections sanitize what they write, the `site.options` keys are a fixed list, every user a blueprint creates is a subscriber, and a menu link must be http or https.
 
 `plugins` and `theme` install from WordPress.org, and only what the product allows through the `ayecode_blueprint_allowed_plugins` and `ayecode_blueprint_allowed_themes` filters. With nothing allowed they are skipped.
+
+A menu item's `url` is a full http or https address, or a path from the site root such as `/jobs/`, which is joined to the home address of the site the blueprint is applied to.
+
+---
+
+## The design
+
+`theme` is the WordPress theme. `design` is the look that goes on top of it: a named design that a page builder integration applies, such as a BlockStrap design kit. The framework knows no builder. It asks, and the integration for the named builder answers.
+
+```json
+"design": { "builder": "blockstrap", "name": "job-board", "version": "1.0.1", "pro": false }
+```
+
+| Key | Required | Meaning |
+|---|---|---|
+| `builder` | yes | Who applies it. `^[a-z0-9][a-z0-9_-]{0,39}$`. |
+| `name` | yes | The design's slug in that builder's library. `^[a-z0-9][a-z0-9-]{0,59}$`. |
+| `version` | no | The version the blueprint was made with. |
+| `pro` | no | True when the design needs a paid plan. |
+
+There is no `activate` key. Present means apply. A caller that declines the design sends `options.exclude: [ "design" ]`, and one that declines the whole look excludes `theme`, `plugins` and `design`.
+
+`Blueprint_Design_Section` (priority 16, after `plugins` at 12 and `theme` at 14, before `users` at 20) applies it through one filter:
+
+```php
+add_filter( 'ayecode_blueprint_apply_design', function ( $result, array $design, $context ) {
+    if ( 'my_builder' !== $design['builder'] ) {
+        return $result; // Not ours. Leave it for whoever handles that builder.
+    }
+
+    $applied = my_builder_apply( $design['name'], [
+        'mode' => $context->get_option( 'design_mode', 'fresh' ),
+    ] );
+
+    // An array is "applied": it is stored with the run and handed back on undo.
+    // A WP_Error is "could not apply": its message goes in the skipped list.
+    return $applied;
+}, 10, 3 );
+```
+
+| The filter returns | The section does |
+|---|---|
+| `null` (nobody answered) | Skips with "Nothing on this site applies designs for "<builder>"." Never an error. |
+| `WP_Error` | Skips with the error's message. |
+| `array` | Records it: type `design`, id `<builder>:<name>`, `extra` the array. |
+
+Undo hands the record back:
+
+```php
+add_action( 'ayecode_blueprint_undo_design', function ( array $record, $context ) {
+    if ( 0 === strpos( (string) $record['id'], 'my_builder:' ) ) {
+        my_builder_undo( $record['extra'] );
+    }
+}, 10, 2 );
+```
+
+Because the design is a record of the run, a plain `blueprint_undo` removes the data and switches the design back in one go. A builder does **not** record the pages its design creates as `post` records: they belong to its `design` record and are removed by its own undo, so each object has one owner.
+
+### The old slot
+
+Blueprints used to name a BlockStrap kit as `theme.kit { slug, version, pro }`. That key is deprecated and still accepted. Before anything else is checked, a blueprint with `theme.kit.slug`, no `design` and a `theme.activate` other than `no` gets `design = { builder: "blockstrap", name: <kit slug>, version, pro }`. `theme.kit` itself is left in place and nothing reads it. Review edits run after that, so `exclude: [ "design" ]` works on an old blueprint too. A kit slug the `name` pattern would refuse is not copied.
+
+The `ayecode_blueprint_apply_kit` action is gone. Nothing listened to it.
+
+---
+
+## Pages that come with the design
+
+A page such as About or Contact has its content in the design, not in the blueprint. The blueprint lists the page and its place in a menu:
+
+```json
+"pages": [
+    { "ref": "about", "title": "About", "slug": "about", "design_page": "about" }
+],
+"menus": [ { "name": "Main", "items": [ { "title": "About", "page": "about" } ] } ]
+```
+
+`design_page` names the design's page. The `slug`, when given, must equal it, because the page is found by its slug.
+
+| Case | What happens |
+|---|---|
+| The design was applied | The design created the page. The `pages` section finds it by slug, sets the ref and records nothing. |
+| The design was declined, or nothing applies it | The page is not created. It is skipped with "Its content comes with the design, which was not applied." and menu items pointing at its ref are left out. |
+| The site already has a page with that slug | It is reused, never recorded, never removed. |
+| The item also carries `content` | It is created like any other page when the design did not make it. |
+
+---
+
+## Exporting a blueprint
+
+`blueprint_export` writes a blueprint from the site it runs on. It is how a demo site becomes a `blueprint.json`. It changes nothing and copies no files.
+
+It is a dev tool. `Blueprint_Registry::enable()` registers it only when the constant is true, so define it on the sites blueprints are made on and nowhere else:
+
+```php
+define( 'AYECODE_BLUEPRINT_EXPORT', true );
+```
+
+```bash
+wp geodir tool run blueprint_export --media=tokens --yes --result-file=/tmp/site.export.json
+```
+
+| Arg | Type | Default | Meaning |
+|---|---|---|---|
+| `include` | string, comma separated top-level keys | empty = everything | For example `site,pages,menus,design,my_product`. |
+| `listings` | integer | 200 | The most sample items per type a product exports. 0 exports none. |
+| `media` | `urls` or `tokens` | `urls` | `tokens`: an image in this site's uploads is written as `file:./media/<name>` and listed in `media`. Any other address is left as it is. |
+
+The result:
+
+```json
+{
+    "success": true,
+    "message": "Blueprint exported.",
+    "blueprint": { "version": 1, "meta": { "name": "Job Board", "source": "export", "generator": "blueprint_export/3.0.4-beta" } },
+    "media": { "logo-3.png": "/var/www/wp-content/uploads/2026/11/logo-3.png" },
+    "notes": [ "Page \"Team\" is not a page of the design, so only its title was exported." ]
+}
+```
+
+- `media` maps the name in each token to the absolute path of the source file. The caller copies the files into a `media/` folder beside the blueprint.
+- `notes` lists what was left out or is worth a look. An export with notes is still a success.
+- A blueprint with tokens is a repository file. Before it is applied, each `file:./media/<name>` has to be replaced by an address the file can be downloaded from.
+
+From PHP, with no capability check (the caller does that):
+
+```php
+use AyeCode\SettingsFramework\Blueprint_Exporter;
+
+$exported = Blueprint_Exporter::export( 'my_product', [ 'media' => 'tokens' ] );
+// array [ 'blueprint' => array, 'media' => array<string,string>, 'notes' => string[] ] or WP_Error.
+```
+
+### What the framework exports
+
+| Key | From |
+|---|---|
+| `version`, `meta` | `meta.name` is the site title, `meta.source` is `export`. `meta.created` is left out so the file does not change between exports. |
+| `site.title`, `site.tagline` | The core options. |
+| `site.options.front_page`, `posts_page` | As page refs, when the site shows a static front page and the page is among the exported ones. Otherwise a note. |
+| `pages` | Published pages, oldest first, at most 30, as `{ ref, title, slug }`. **Never content**: it lives in the design. |
+| `menus` | Classic navigation menus, at most 5, with the theme location each sits in. A site whose navigation is in template parts exports none. |
+
+Menu items: a page becomes `page` (its ref). A custom link becomes `url`, and a link inside this site is written from the site root (`/jobs/`). Anything else, and a page that was not exported, is offered to the product; with no answer the item is left out, with anything under it, and noted.
+
+Deliberately left out: database ids, page content, users, `requires`, drafts and trashed content, and every `site.options` key other than the two above (permalinks, time zone, date formats and search engine visibility are the site owner's own).
+
+On apply, `posts_page` needs a static front page: the blueprint's own `front_page`, or one the site already has. Without one it is skipped with a note, because WordPress would otherwise stop using the theme's front page template on the home page. A demo site that wants a blog page therefore needs a real front page, not the `sample-page` an export leaves out.
+
+### The run order and the hooks
+
+1. `version`, `meta`, `site` and `pages` are built.
+2. `ayecode_blueprint_export` runs. Each product and builder adds its own top-level key.
+3. `menus` are built, last, so items can point at refs the products made.
+4. The top-level keys are put in a fixed order, and keys `include` did not ask for are dropped.
+5. The result is checked with `Blueprint_Schema::validate()`, with tokens swapped for a placeholder address. A blueprint that does not validate is a failed result (`asf_blueprint_export_invalid`), never a file.
+
+```php
+add_filter( 'ayecode_blueprint_export', function ( array $blueprint, $export, string $product ) {
+    if ( ! $export->wants( 'my_product' ) ) {
+        return $blueprint;
+    }
+
+    $books = [];
+
+    foreach ( get_posts( [ 'post_type' => 'book', 'orderby' => 'ID', 'order' => 'ASC', 'numberposts' => $export->get_arg( 'listings', 200 ) ] ) as $post ) {
+        $books[] = [
+            'ref'   => $export->ref( 'my_product.book', $post->post_name, $post->ID ),
+            'title' => $post->post_title,
+            'cover' => [ 'url' => $export->media( (string) get_the_post_thumbnail_url( $post, 'full' ) ) ],
+        ];
+    }
+
+    $blueprint['my_product'] = [ 'books' => $books ];
+
+    return $blueprint;
+}, 10, 3 );
+```
+
+`Blueprint_Export` is the object every callback gets:
+
+| Method | Does |
+|---|---|
+| `wants( string $key ): bool` | Whether `include` asks for this top-level key. |
+| `get_arg( string $key, $default = null )` | An export argument, for example `listings`. |
+| `ref( string $namespace, string $text, $id = null ): string` | Makes a ref and remembers which id it stands for. Asking again for the same id returns the same ref. |
+| `get_ref( string $namespace, $id ): ?string` | The ref made for an id, or null. |
+| `media( string $url ): string` | What to write for a file. In `tokens` mode an image under this site's uploads that exists on disk comes back as `file:./media/<name>`. Anything else comes back unchanged. |
+| `note( string $message ): void` | Something left out or worth a look. Ends up in `notes`. |
+| `get_pages(): WP_Post[]` | The pages this export covers. A design export uses the same list to decide which pages are its own. |
+| `get_product()`, `get_media()`, `get_notes()` | The product key, and what has been collected so far. |
+
+- **Refs.** Pass the object's slug as the text, so a ref is the same from one export to the next. It is `sanitize_title()` cut to 64 characters. A slug that cannot be a ref (one in a non Latin script) becomes `<last namespace segment>-<id>`. A clash inside a namespace gets `-2`, `-3`. Use the namespaces your sections use on apply (`page`, `my_product.book`).
+- **Media names.** The file's lowercase basename, limited to `a-z 0-9 . _ -`, with `-2`, `-3` on a clash. No sub folders. Only `jpg`, `jpeg`, `png`, `gif`, `webp` and `avif` become tokens; any other file keeps its address and gets a note.
+- **Stable output.** Order every list by database id and write keys in a fixed order, so a second export of an unchanged site gives the same file.
+
+Three more filters shape the generic parts:
+
+```php
+// Leave a page out. Default true for the privacy policy page and the slug sample-page.
+// A product returns true for every page it creates itself.
+add_filter( 'ayecode_blueprint_export_skip_page', fn( bool $skip, WP_Post $page ) => $skip, 10, 2 );
+
+// Change one exported page. A builder adds design_page when the page is one of its design's.
+add_filter( 'ayecode_blueprint_export_page', fn( array $item, WP_Post $page, $export ) => $item, 10, 3 );
+
+// Name a menu item that points at something a product owns. '' leaves the item out.
+add_filter( 'ayecode_blueprint_export_menu_target', fn( string $target, WP_Post $menu_item, $export ) => $target, 10, 3 );
+```
+
+A target is whatever the product's `ayecode_blueprint_menu_target` callback resolves on apply, for example `my_product:archive:book`.
 
 ---
 
@@ -132,7 +357,7 @@ add_action( 'ayecode_blueprint_register', function ( $product ) {
 } );
 ```
 
-- `$priority` sets the order. The generic sections use 20 to 40 and 90, so a product stays within 50 to 80.
+- `$priority` sets the order. The generic sections use 12 to 40 and 90, so a product stays within 50 to 80.
 - `$batch_size` is how many items one call handles. Lower it for slow items such as ones that download images.
 - Override `get_items()` to flatten nested data (items inside groups) into one list.
 - Override `check()` to report problems the schema cannot see, such as a ref that points at nothing. A problem stops the run before anything changes.
@@ -182,6 +407,12 @@ A part that cannot be used is skipped and reported. It is never an error, which 
 
 Any other type is passed to the recording section's `undo()`. Records are undone newest first.
 
+`blueprint_undo` takes `keep`, a list of section keys. Records of those sections are left in place and forgotten: what they created stays on the site, and no later undo touches it. A top-level key such as `my_product` covers every section under it. This is how a screen offers "remove the sample content" while keeping the look:
+
+```bash
+wp geodir tool run blueprint_undo --keep=design,theme,plugins --yes
+```
+
 The stamp is the `_asf_blueprint_run` meta key holding the run id. Removing it from an object keeps that object through an undo.
 
 ---
@@ -193,3 +424,10 @@ The stamp is the `_asf_blueprint_run` meta key holding the run id. Removing it f
 - `ayecode_blueprint_can_use` (filter): whether a part requiring `$slug` may be applied.
 - `ayecode_blueprint_product_version` (filter): the installed version of a product named in `requires.products`. Empty means not active.
 - `ayecode_blueprint_menu_target` (filter): resolve a menu item `target` to `wp_update_nav_menu_item()` arguments or a URL.
+- `ayecode_blueprint_apply_design` (filter): apply a `design` for your builder. Return an array (applied), a `WP_Error` (could not), or the value untouched (not yours).
+- `ayecode_blueprint_undo_design` (action): undo a design your builder applied.
+- `ayecode_blueprint_edited` (filter): a blueprint after review edits (`options.set`, `options.exclude`) were applied.
+- `ayecode_blueprint_applied`, `ayecode_blueprint_undone` (actions): a run finished applying, or was undone and removed.
+- `ayecode_blueprint_done_url` (filter): where to send someone once a blueprint is applied.
+- `ayecode_blueprint_export` (filter): add your top-level key to an exported blueprint.
+- `ayecode_blueprint_export_skip_page`, `ayecode_blueprint_export_page`, `ayecode_blueprint_export_menu_target` (filters): shape the exported pages and menu items.

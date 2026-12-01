@@ -93,11 +93,11 @@ With a `locate` tool, the ideas end with a "Near me" pill. Only when it is click
 ],
 ```
 
-The design is part of the blueprint the generate tool returns, normally its `theme` and `plugins` keys. When the box is not ticked, the screen sends `paths` as `options.exclude`, so those parts are left out by the same [edits](blueprints.md) mechanism any caller can use.
+The design is part of the blueprint the generate tool returns, normally its `theme`, `plugins` and `design` keys, so `paths` names all three. When the box is not ticked, the screen sends `paths` as `options.exclude`, so those parts are left out by the same [edits](blueprints.md) mechanism any caller can use.
 
 Tick it by default only where switching costs the site nothing. Leave `show` off when the site is already on the design.
 
-`Blueprint_Theme_Section` and `Blueprint_Plugins_Section` do the work. Both install from WordPress.org, and only what the product allows through `ayecode_blueprint_allowed_themes` and `ayecode_blueprint_allowed_plugins`; with nothing allowed, a blueprint cannot install anything. A kit named in the blueprint is passed to `ayecode_blueprint_apply_kit`. Undo switches back to the previous theme and deactivates the plugins the run activated.
+`Blueprint_Theme_Section` and `Blueprint_Plugins_Section` do the work. Both install from WordPress.org, and only what the product allows through `ayecode_blueprint_allowed_themes` and `ayecode_blueprint_allowed_plugins`; with nothing allowed, a blueprint cannot install anything. The look itself is the blueprint's `design` key, applied by `Blueprint_Design_Section` through the `ayecode_blueprint_apply_design` filter (see [blueprints.md](blueprints.md#the-design)). A blueprint that still names a kit under `theme.kit` is read as a `design` for the `blockstrap` builder. Undo switches back to the previous theme, hands the design back to its builder and deactivates the plugins the run activated.
 
 ---
 

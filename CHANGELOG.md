@@ -3,6 +3,18 @@
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
 ## [3.0.4-beta] — 2026-TBD
+- Added the blueprint `design` key, a builder neutral slot for the look of a site, applied by Blueprint_Design_Section through the ayecode_blueprint_apply_design filter and undone through the ayecode_blueprint_undo_design action - ADDED
+- `theme.kit` in a blueprint is deprecated: it is read as `design` for the blockstrap builder - CHANGED
+- Removed the ayecode_blueprint_apply_kit action, which nothing listened to. Use ayecode_blueprint_apply_design - REMOVED
+- Added `design_page` to blueprint pages: the page's content comes with the design, and the page is not created when the design was not applied - ADDED
+- Added the blueprint_export tool and Blueprint_Exporter::export(), which write a site's title, pages and menus as a blueprint and collect each product's part through the ayecode_blueprint_export filter. Registered only where AYECODE_BLUEPRINT_EXPORT is true - ADDED
+- `wp <product> tool run` takes --format=json and --result-file=<path> to return the tool's result, and accepts JSON for object and array arguments - ADDED
+- blueprint_undo takes `keep`, a list of sections whose work stays on the site - ADDED
+- blueprint_apply hands back after a step that activated a plugin or switched theme, so the next step runs with that code loaded - CHANGED
+- A blueprint menu item `url` that starts with / is joined to the site's home address - ADDED
+- A blueprint `site.options.posts_page` is skipped with a note when the site has no static front page and the blueprint sets none, instead of switching the site to a static front page that does not exist, which took the theme's front page template off the home page - FIXED
+- `wp <product> tool run --file=<path>` deletes the copy it made of the file once the run is over, instead of leaving it in uploads until the daily clean up - FIXED
+- A blueprint page was taken as already there when a media file with no parent had the same slug, so the page was not created and menu items pointed at the file - FIXED
 - Setup builder progress shows Planning and Building stages, a bar that keeps moving while the plan is written, the plan summary, the item in hand and a time hint - CHANGED
 - Blueprint sections can set a weight per unit and name their units; apply reports weighted progress and the item being worked on as `detail` - ADDED
 - Setup builder reads optional `plan_progress` and `plan_stage` from a pending generate answer, and `summary` from the plan - ADDED

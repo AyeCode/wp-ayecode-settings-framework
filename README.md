@@ -2,6 +2,8 @@
 
 A modern WordPress settings framework with Alpine.js and Bootstrap 5, designed for creating beautiful, responsive admin interfaces with minimal code.
 
+**More than settings.** This package also holds the tools layer (one class per job, run from the admin UI, REST and WP-CLI), the blueprint engine (a JSON description of a site that is validated, applied in batches, exported and undone, with a builder neutral design slot), setup wizards and the one-screen Setup Builder.
+
 ## Features
 
 - 🎨 **Modern UI** - Clean, responsive interface using Bootstrap 5

@@ -176,7 +176,8 @@ final class Tool_Cli_Command {
 	 * : The tool id.
 	 *
 	 * [--<field>=<value>]
-	 * : Any argument declared by the tool's schema.
+	 * : Any argument declared by the tool's schema. An argument of type object or
+	 * array takes JSON, and an array also takes a comma separated list.
 	 *
 	 * [--file=<path>]
 	 * : Path to a local file to feed the tool. It is copied into the framework's
@@ -194,10 +195,20 @@ final class Tool_Cli_Command {
 	 * [--yes]
 	 * : Skip the confirmation prompt.
 	 *
+	 * [--format=<format>]
+	 * : With json, print the tool's final result as one line of JSON and nothing
+	 * else: no progress bar, no messages. The exit code is 1 when the result is a
+	 * failure.
+	 *
+	 * [--result-file=<path>]
+	 * : Also write the final result to this file as JSON. Scripts should read the
+	 * file, since anything else that prints to stdout breaks a pipe.
+	 *
 	 * ## EXAMPLES
 	 *
 	 *     wp geodir tool run rebuild_index --yes
 	 *     wp geodir tool run import_posts --file=./posts.csv --overwrite=1 --yes
+	 *     wp geodir tool run blueprint_apply --file=./site.json --options='{"sample_listings":false}' --yes --result-file=/tmp/apply.json
 	 *
 	 * @param array $args       Positional arguments.
 	 * @param array $assoc_args Flags.
@@ -219,11 +230,16 @@ final class Tool_Cli_Command {
 		}
 
 		$input = $this->map_args( $tool, $assoc_args );
+		$json  = 'json' === (string) \WP_CLI\Utils\get_flag_value( $assoc_args, 'format', '' );
+		$save  = (string) \WP_CLI\Utils\get_flag_value( $assoc_args, 'result-file', '' );
 
 		$file = (string) \WP_CLI\Utils\get_flag_value( $assoc_args, 'file', '' );
 
+		$staged = '';
+
 		if ( '' !== $file ) {
 			$input['import_filename'] = $this->stage_file( $file );
+			$staged                   = AYECODE_SF_IMPORT_TEMP_DIR . Tool_Registry::default_page_slug( $this->product ) . '/' . $input['import_filename'];
 		} elseif ( ! empty( $described['requires_file'] ) && empty( $input['import_filename'] ) ) {
 			\WP_CLI::error( sprintf( __( 'The tool "%s" needs a file. Pass --file=<path>.', 'ayecode-connect' ), $id ) );
 		}
@@ -237,7 +253,7 @@ final class Tool_Cli_Command {
 			$run_id = (string) \WP_CLI\Utils\get_flag_value( $assoc_args, 'run_id', '' );
 
 			$result = Tool_Runner::run( $this->product, $id, $input, $step, $run_id, 'cli' );
-			$this->report( $result, $id );
+			$this->report( $result, $id, $json, $save );
 
 			return;
 		}
@@ -245,7 +261,12 @@ final class Tool_Cli_Command {
 		$progress = null;
 		$ticked   = 0;
 
-		$on_step = function ( $result ) use ( &$progress, &$ticked, $described, $id ) {
+		$on_step = function ( $result ) use ( &$progress, &$ticked, $described, $id, $json ) {
+			// JSON output is the final result and nothing else.
+			if ( $json ) {
+				return;
+			}
+
 			if ( empty( $described['batched'] ) ) {
 				// The final message is reported once the run ends; only log the steps
 				// a single shot tool takes on the way there.
@@ -275,7 +296,13 @@ final class Tool_Cli_Command {
 			$progress->finish();
 		}
 
-		$this->report( $result, $id );
+		// The run is over, so the copy made for it has done its job. A single step
+		// run keeps its copy for the steps still to come; the daily clean up takes it.
+		if ( '' !== $staged && is_file( $staged ) ) {
+			wp_delete_file( $staged );
+		}
+
+		$this->report( $result, $id, $json, $save );
 	}
 
 	/**
@@ -283,10 +310,29 @@ final class Tool_Cli_Command {
 	 *
 	 * @param Tool_Result|\WP_Error $result The run result.
 	 * @param string                $id     The tool id.
+	 * @param bool                  $json   Print the result as one line of JSON and nothing else.
+	 * @param string                $save   A path to also write the result to, as JSON.
 	 *
 	 * @return void
 	 */
-	private function report( $result, string $id ) {
+	private function report( $result, string $id, bool $json = false, string $save = '' ) {
+		$data = $this->result_data( $result );
+
+		if ( '' !== $save ) {
+			$this->write_result( $save, $data, $json );
+		}
+
+		if ( $json ) {
+			// Straight to stdout: WP_CLI::line() is the one output call --quiet leaves alone.
+			\WP_CLI::line( (string) wp_json_encode( $data ) );
+
+			if ( empty( $data['success'] ) ) {
+				\WP_CLI::halt( 1 );
+			}
+
+			return;
+		}
+
 		if ( is_wp_error( $result ) ) {
 			\WP_CLI::error( $result->get_error_message() );
 		}
@@ -316,6 +362,88 @@ final class Tool_Cli_Command {
 	}
 
 	/**
+	 * The result as scripts read it: Tool_Result::to_array(), the same shape REST
+	 * returns. An error from the runner itself is given that shape too.
+	 *
+	 * @param Tool_Result|\WP_Error $result The run result.
+	 *
+	 * @return array
+	 */
+	private function result_data( $result ): array {
+		if ( is_wp_error( $result ) ) {
+			return [
+				'success' => false,
+				'message' => $result->get_error_message(),
+				'code'    => (string) $result->get_error_code(),
+			];
+		}
+
+		return $result->to_array();
+	}
+
+	/**
+	 * Writes the result to a file, pretty printed.
+	 *
+	 * @param string $path  Where to write.
+	 * @param array  $data  The result.
+	 * @param bool   $quiet True when nothing but the result may be printed.
+	 *
+	 * @return void
+	 */
+	private function write_result( string $path, array $data, bool $quiet ) {
+		$encoded = wp_json_encode( $data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A path the person running the command chose, on their own machine.
+		if ( false === $encoded || false === file_put_contents( $path, $encoded . "\n" ) ) {
+			// To stderr, so JSON on stdout stays clean. Not fatal: the run itself is over.
+			/* translators: %s: file path. */
+			\WP_CLI::warning( sprintf( __( 'Could not write the result to %s.', 'ayecode-connect' ), $path ) );
+
+			return;
+		}
+
+		if ( ! $quiet ) {
+			/* translators: %s: file path. */
+			\WP_CLI::log( sprintf( __( 'Result: %s', 'ayecode-connect' ), $path ) );
+		}
+	}
+
+	/**
+	 * Reads a flag for an argument the schema types as an object or an array. The
+	 * shell only passes strings, so these arrive as JSON, and a list may also be
+	 * written with commas. Anything else is handed on as it came, and the schema
+	 * check reports it.
+	 *
+	 * @param mixed $value      The flag's value.
+	 * @param mixed $definition The argument's schema.
+	 *
+	 * @return mixed
+	 */
+	private function decode_arg( $value, $definition ) {
+		if ( ! is_string( $value ) || ! is_array( $definition ) || empty( $definition['type'] ) ) {
+			return $value;
+		}
+
+		$types = (array) $definition['type'];
+
+		if ( ! array_intersect( [ 'object', 'array' ], $types ) ) {
+			return $value;
+		}
+
+		$decoded = json_decode( $value, true );
+
+		if ( is_array( $decoded ) ) {
+			return $decoded;
+		}
+
+		if ( in_array( 'array', $types, true ) ) {
+			return array_values( array_filter( array_map( 'trim', explode( ',', $value ) ), 'strlen' ) );
+		}
+
+		return $value;
+	}
+
+	/**
 	 * Maps CLI flags onto the tool's declared arguments. Flags the schema does not
 	 * declare are ignored, so a typo does not silently become an argument.
 	 *
@@ -326,7 +454,7 @@ final class Tool_Cli_Command {
 	 */
 	private function map_args( Tool_Interface $tool, array $assoc_args ): array {
 		$schema   = $tool->args_schema();
-		$reserved = [ 'file', 'single-step', 'step', 'run_id', 'yes', 'format', 'group' ];
+		$reserved = [ 'file', 'single-step', 'step', 'run_id', 'yes', 'format', 'result-file', 'group' ];
 		$input    = [];
 
 		if ( empty( $schema ) ) {
@@ -343,10 +471,15 @@ final class Tool_Cli_Command {
 			// Accept both --my_arg and --my-arg.
 			$dashed = str_replace( '_', '-', $key );
 
+			// These belong to the command, whatever a tool calls its arguments.
+			if ( in_array( $key, $reserved, true ) ) {
+				continue;
+			}
+
 			if ( array_key_exists( $key, $assoc_args ) ) {
-				$input[ $key ] = $assoc_args[ $key ];
+				$input[ $key ] = $this->decode_arg( $assoc_args[ $key ], $definition );
 			} elseif ( array_key_exists( $dashed, $assoc_args ) ) {
-				$input[ $key ] = $assoc_args[ $dashed ];
+				$input[ $key ] = $this->decode_arg( $assoc_args[ $dashed ], $definition );
 			}
 		}
 

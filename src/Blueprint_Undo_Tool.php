@@ -49,6 +49,12 @@ class Blueprint_Undo_Tool extends Abstract_Tool {
 				'description' => __( 'Undo every run of this product, newest first, so the site is as it was before the first one.', 'ayecode-connect' ),
 				'default'     => false,
 			],
+			'keep'          => [
+				'type'        => 'array',
+				'items'       => [ 'type' => 'string' ],
+				'description' => __( 'Section keys whose work stays on the site, for example design, theme and plugins to remove sample content and keep the look. What is kept is forgotten: no later undo removes it.', 'ayecode-connect' ),
+				'default'     => [],
+			],
 		];
 	}
 
@@ -59,6 +65,7 @@ class Blueprint_Undo_Tool extends Abstract_Tool {
 		$product = $request->get_product();
 		$id      = (string) $request->get_arg( 'blueprint_run', '' );
 		$all     = '' === $id && (bool) $request->get_arg( 'all', false );
+		$keep    = array_values( array_filter( array_map( 'sanitize_text_field', (array) $request->get_arg( 'keep', [] ) ) ) );
 		$run     = '' !== $id ? Blueprint_Run::load( $id ) : Blueprint_Run::latest( $product );
 
 		if ( ! $run || $run->get( 'product' ) !== $product ) {
@@ -75,7 +82,7 @@ class Blueprint_Undo_Tool extends Abstract_Tool {
 			}
 		}
 
-		$state     = Blueprint_Runner::undo_step( $run );
+		$state     = Blueprint_Runner::undo_step( $run, $keep );
 		$remaining = $state['remaining'];
 
 		// Newest first: a later run recorded the settings an earlier one left, so
@@ -89,7 +96,11 @@ class Blueprint_Undo_Tool extends Abstract_Tool {
 		}
 
 		if ( $state['done'] && ( ! $all || ! Blueprint_Run::latest( $product ) ) ) {
-			return $this->done( __( 'Everything the blueprint created has been removed.', 'ayecode-connect' ) );
+			return $this->done(
+				$keep
+					? __( 'What the blueprint created has been removed, apart from the parts you chose to keep.', 'ayecode-connect' )
+					: __( 'Everything the blueprint created has been removed.', 'ayecode-connect' )
+			);
 		}
 
 		return $this->step(
@@ -99,7 +110,8 @@ class Blueprint_Undo_Tool extends Abstract_Tool {
 			$total,
 			// Pinned on the first step so a later step cannot drift to a newer run.
 			// When every run is going there is nothing to drift to.
-			$all ? [ 'all' => true ] : [ 'blueprint_run' => $run->get_id() ]
+			// What to keep is pinned too, so a client that sends it once is enough.
+			array_merge( $all ? [ 'all' => true ] : [ 'blueprint_run' => $run->get_id() ], [ 'keep' => $keep ] )
 		);
 	}
 }

@@ -3,7 +3,7 @@
  * Blueprint Registry
  *
  * Where a product switches blueprints on and adds its own sections and schema. The
- * generic WordPress sections and the four blueprint tools come with enable().
+ * generic WordPress sections and the blueprint tools come with enable().
  *
  * @package AyeCode\SettingsFramework
  */
@@ -48,7 +48,7 @@ final class Blueprint_Registry {
 
 		self::$sections[ $product ] = [];
 
-		foreach ( [ new Blueprint_Plugins_Section(), new Blueprint_Theme_Section(), new Blueprint_Users_Section(), new Blueprint_Pages_Section(), new Blueprint_Site_Section(), new Blueprint_Menus_Section() ] as $section ) {
+		foreach ( [ new Blueprint_Plugins_Section(), new Blueprint_Theme_Section(), new Blueprint_Design_Section(), new Blueprint_Users_Section(), new Blueprint_Pages_Section(), new Blueprint_Site_Section(), new Blueprint_Menus_Section() ] as $section ) {
 			self::register_section( $product, $section );
 		}
 
@@ -56,6 +56,12 @@ final class Blueprint_Registry {
 		Tool_Registry::register( $product, 'blueprint_validate', Blueprint_Validate_Tool::class );
 		Tool_Registry::register( $product, 'blueprint_apply', Blueprint_Apply_Tool::class );
 		Tool_Registry::register( $product, 'blueprint_undo', Blueprint_Undo_Tool::class );
+
+		// A dev tool. The sites blueprints are made on (a demo server, CI, a dev
+		// site) define the constant; a customer's site never has the tool.
+		if ( defined( 'AYECODE_BLUEPRINT_EXPORT' ) && AYECODE_BLUEPRINT_EXPORT ) {
+			Tool_Registry::register( $product, 'blueprint_export', Blueprint_Export_Tool::class );
+		}
 
 		/**
 		 * Fires once blueprints are enabled for a product, so it and its addons can
