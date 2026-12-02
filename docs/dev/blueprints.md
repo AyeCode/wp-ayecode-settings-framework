@@ -1,6 +1,6 @@
 # Blueprints
 
-A blueprint is a JSON document that describes a site: its title and options, its design, users, pages, menus, and whatever a product adds (listing types, fields, sample content). The framework validates it, applies it in batches, records everything it creates, and can take it all back out. It can also write one from a site that already exists.
+A blueprint is a JSON document that describes a site: its title and options, its design, users, pages, blog posts, menus, and whatever a product adds (listing types, fields, sample content). The framework validates it, applies it in batches, records everything it creates, and can take it all back out. It can also write one from a site that already exists.
 
 Blueprints are tools, so one registration puts them on the admin UI, a REST route and WP-CLI. See [tools.md](tools.md) for how tools work.
 
@@ -12,6 +12,7 @@ Blueprints are tools, so one registration puts them on the admin UI, a REST rout
 - [The document](#the-document)
 - [The design](#the-design)
 - [Pages that come with the design](#pages-that-come-with-the-design)
+- [Blog posts](#blog-posts)
 - [Exporting a blueprint](#exporting-a-blueprint)
 - [Writing a section](#writing-a-section)
 - [Adding a product schema](#adding-a-product-schema)
@@ -31,7 +32,7 @@ use AyeCode\SettingsFramework\Blueprint_Registry;
 Blueprint_Registry::enable( 'my_product' );
 ```
 
-That registers the tools under the product and the generic sections (`plugins`, `theme`, `design`, `users`, `pages`, `site`, `menus`). It then fires `ayecode_blueprint_register` so the product and its addons can add their own sections and schema.
+That registers the tools under the product and the generic sections (`plugins`, `theme`, `design`, `users`, `pages`, `posts`, `site`, `menus`). It then fires `ayecode_blueprint_register` so the product and its addons can add their own sections and schema.
 
 ---
 
@@ -90,6 +91,7 @@ The base schema is `schemas/blueprint.schema.json`. Only `version` and `meta.nam
   "design": { "builder": "blockstrap", "name": "job-board" },
   "users": [ { "ref": "sam", "login": "sam_reviewer" } ],
   "pages": [ { "ref": "home", "title": "Home" } ],
+  "posts": [ { "title": "Opening day", "content": "<!-- wp:paragraph --><p>We are open.</p><!-- /wp:paragraph -->" } ],
   "menus": [ { "name": "Main", "items": [ { "title": "Home", "page": "home" } ] } ],
   "my_product": { }
 }
@@ -190,6 +192,61 @@ A page such as About or Contact has its content in the design, not in the bluepr
 
 ---
 
+## Blog posts
+
+`posts` gives a demo's blog page, post template and latest posts blocks something to show. At most 20 posts.
+
+```json
+"posts": [
+    {
+        "title": "Ten hidden cafes worth the detour",
+        "slug": "ten-hidden-cafes",
+        "content": "<!-- wp:paragraph --><p>Small rooms, good coffee.</p><!-- /wp:paragraph -->",
+        "excerpt": "Small rooms, good coffee and no queue.",
+        "date": "2026-11-10 09:30",
+        "categories": [ "Guides" ],
+        "tags": [ "coffee", "local" ],
+        "image": { "url": "https://sites.ayecode.io/media/cafe.jpg", "alt": "A cafe counter" }
+    }
+]
+```
+
+| Key | Required | Meaning |
+|---|---|---|
+| `title` | yes | Up to 200 characters. |
+| `content` | yes | Block markup or HTML, up to 100,000 characters. Filtered with `wp_kses_post()` whoever applies it. |
+| `slug` | no | Defaults to the title. |
+| `excerpt` | no | Up to 1,000 characters. |
+| `date` | no | `Y-m-d`, with an optional time after a space or a `T`, in the site's time zone. A date without a time is 9 in the morning; a date in the future becomes now, so the post is published rather than scheduled. |
+| `categories`, `tags` | no | Names, at most 5 and 10. A name the site has (by name or slug) is used; any other is created. |
+| `image` | no | The featured image, `#/$defs/image`. |
+
+`Blueprint_Posts_Section` (priority 35, after `pages` at 30 so the blog page exists, before `site` at 40 and `menus` at 90, which run late so they can point at anything made before them) creates each post as a published `post` by the person applying.
+
+- **Found before created.** A post whose slug the site already has is left as it is, with nothing created for it, so applying the same blueprint again adds nothing.
+- **Dates.** Posts with no `date` are spread over the last six weeks by their place in the list, the first the newest, at a time of day taken from the title. The same blueprint gives the same spacing.
+- **The featured image** is downloaded by `Blueprint_Media::sideload()` from an allowed host only (see below). An external image (a leading `#`), an image given as `tags`, a host that is not allowed and a failed download each leave the post without an image and add a note to `skipped`. The post is still created.
+- **Undo.** The post, its image (with its files) and each category or tag the run created are recorded. Undo removes them, image first, then the post, then the terms. A term the site already had is never recorded.
+
+### Which hosts an image may come from
+
+A blueprint can come from another system, so `Blueprint_Media` downloads only from hosts on the `ayecode_blueprint_image_hosts` list (default `ayecode.io` and `ayecode.b-cdn.net`, each with its subdomains). The address must be https; plain http is accepted for the site's own host only, and only when that host is on the list. A product with its own list adds it here: GeoDirectory adds its `geodir_blueprint_image_hosts` list, so blog post images and listing images follow one rule.
+
+A `file:./media/<name>` token is not an address and does not validate: it has to be replaced by a download address before the blueprint is applied (see [Exporting a blueprint](#exporting-a-blueprint)).
+
+On WP-CLI, `--exec` and `--require` run before WordPress loads, so add a host with `WP_CLI::add_wp_hook()`:
+
+```bash
+wp --user=1 --exec='WP_CLI::add_wp_hook( "ayecode_blueprint_image_hosts", function ( $h ) { $h[] = "localhost"; return $h; } );' \
+   geodir tool run blueprint_apply --file=posts.json --yes
+```
+
+### Asking whether demo posts remain
+
+`Blueprint_Run::site_has_demo_posts()` says whether any blog post outside the trash still carries a run's stamp, so a product can remind people to remove demo posts before the site goes live. It is one query, cached in the `asf_blueprint_has_posts` transient until a post gains or loses the stamp or goes into or out of the trash. GeoDirectory's demo content notice uses it.
+
+---
+
 ## Exporting a blueprint
 
 `blueprint_export` writes a blueprint from the site it runs on. It is how a demo site becomes a `blueprint.json`. It changes nothing and copies no files.
@@ -208,6 +265,8 @@ wp geodir tool run blueprint_export --media=tokens --yes --result-file=/tmp/site
 |---|---|---|---|
 | `include` | string, comma separated top-level keys | empty = everything | For example `site,pages,menus,design,my_product`. |
 | `listings` | integer | 200 | The most sample items per type a product exports. 0 exports none. |
+| `posts` | integer, 0 to 20 | 20 | The most published blog posts exported, newest first. 0 exports none. |
+| `reviews` | boolean | true | False asks each product to leave reviews out, for a site whose reviews real customers wrote. |
 | `media` | `urls` or `tokens` | `urls` | `tokens`: an image in this site's uploads is written as `file:./media/<name>` and listed in `media`. Any other address is left as it is. |
 
 The result:
@@ -243,17 +302,18 @@ $exported = Blueprint_Exporter::export( 'my_product', [ 'media' => 'tokens' ] );
 | `site.title`, `site.tagline` | The core options. |
 | `site.options.front_page`, `posts_page` | As page refs, when the site shows a static front page and the page is among the exported ones. Otherwise a note. |
 | `pages` | Published pages, oldest first, at most 30, as `{ ref, title, slug }`. **Never content**: it lives in the design. |
+| `posts` | Published blog posts without a password, newest first, at most `posts`, as `{ title, slug, content, excerpt, date, categories, tags, image }`. The default category is left out (a post with none is filed there anyway). The featured image is written by its address, or as a media token with `media=tokens`. Files inside the content keep this site's address, with a note. |
 | `menus` | Classic navigation menus, at most 5, with the theme location each sits in. A site whose navigation is in template parts exports none. |
 
 Menu items: a page becomes `page` (its ref). A custom link becomes `url`, and a link inside this site is written from the site root (`/jobs/`). Anything else, and a page that was not exported, is offered to the product; with no answer the item is left out, with anything under it, and noted.
 
-Deliberately left out: database ids, page content, users, `requires`, drafts and trashed content, and every `site.options` key other than the two above (permalinks, time zone, date formats and search engine visibility are the site owner's own).
+Deliberately left out: database ids, page content, users, `requires`, drafts, private and trashed content, files inside post content, and every `site.options` key other than the two above (permalinks, time zone, date formats and search engine visibility are the site owner's own).
 
 On apply, `posts_page` needs a static front page: the blueprint's own `front_page`, or one the site already has. Without one it is skipped with a note, because WordPress would otherwise stop using the theme's front page template on the home page. A demo site that wants a blog page therefore needs a real front page, not the `sample-page` an export leaves out.
 
 ### The run order and the hooks
 
-1. `version`, `meta`, `site` and `pages` are built.
+1. `version`, `meta`, `site`, `pages` and `posts` are built.
 2. `ayecode_blueprint_export` runs. Each product and builder adds its own top-level key.
 3. `menus` are built, last, so items can point at refs the products made.
 4. The top-level keys are put in a fixed order, and keys `include` did not ask for are dropped.
@@ -429,5 +489,6 @@ The stamp is the `_asf_blueprint_run` meta key holding the run id. Removing it f
 - `ayecode_blueprint_edited` (filter): a blueprint after review edits (`options.set`, `options.exclude`) were applied.
 - `ayecode_blueprint_applied`, `ayecode_blueprint_undone` (actions): a run finished applying, or was undone and removed.
 - `ayecode_blueprint_done_url` (filter): where to send someone once a blueprint is applied.
+- `ayecode_blueprint_image_hosts` (filter): the hosts a blueprint may download images from.
 - `ayecode_blueprint_export` (filter): add your top-level key to an exported blueprint.
 - `ayecode_blueprint_export_skip_page`, `ayecode_blueprint_export_page`, `ayecode_blueprint_export_menu_target` (filters): shape the exported pages and menu items.

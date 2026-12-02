@@ -48,9 +48,16 @@ final class Blueprint_Registry {
 
 		self::$sections[ $product ] = [];
 
-		foreach ( [ new Blueprint_Plugins_Section(), new Blueprint_Theme_Section(), new Blueprint_Design_Section(), new Blueprint_Users_Section(), new Blueprint_Pages_Section(), new Blueprint_Site_Section(), new Blueprint_Menus_Section() ] as $section ) {
+		foreach ( [ new Blueprint_Plugins_Section(), new Blueprint_Theme_Section(), new Blueprint_Design_Section(), new Blueprint_Users_Section(), new Blueprint_Pages_Section(), new Blueprint_Posts_Section(), new Blueprint_Site_Section(), new Blueprint_Menus_Section() ] as $section ) {
 			self::register_section( $product, $section );
 		}
+
+		// Keeps Blueprint_Run::site_has_demo_posts() honest. Added once however many
+		// products enable blueprints: WordPress keeps one copy of a static callback.
+		add_action( 'added_post_meta', [ Blueprint_Run::class, 'forget_demo_posts' ], 10, 3 );
+		add_action( 'deleted_post_meta', [ Blueprint_Run::class, 'forget_demo_posts' ], 10, 3 );
+		add_action( 'trashed_post', [ Blueprint_Run::class, 'forget_demo_posts_on_trash' ], 10, 0 );
+		add_action( 'untrashed_post', [ Blueprint_Run::class, 'forget_demo_posts_on_trash' ], 10, 0 );
 
 		Tool_Registry::register( $product, 'blueprint_schema', Blueprint_Schema_Tool::class );
 		Tool_Registry::register( $product, 'blueprint_validate', Blueprint_Validate_Tool::class );

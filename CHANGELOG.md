@@ -3,6 +3,10 @@
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
 ## [3.0.4-beta] — 2026-TBD
+- Added `posts` to blueprints: up to 20 blog posts with title, slug, content, excerpt, date, categories, tags and a featured image, created as published posts by Blueprint_Posts_Section (priority 35); a post whose slug exists is left alone, and undo removes the posts, their images and the terms the run created - ADDED
+- Added Blueprint_Media, which downloads a blueprint image into the media library from the hosts on the new ayecode_blueprint_image_hosts filter only; an image that cannot be had leaves its post without one and is noted in skipped - ADDED
+- blueprint_export writes the newest published blog posts, with the new `posts` argument (default and most 20, 0 for none), and takes a `reviews` argument (default true) that it passes to products so they can leave reviews out - ADDED
+- Added Blueprint_Run::site_has_demo_posts(), a cached answer to whether any blog post still carries a blueprint run's stamp - ADDED
 - Added the blueprint `design` key, a builder neutral slot for the look of a site, applied by Blueprint_Design_Section through the ayecode_blueprint_apply_design filter and undone through the ayecode_blueprint_undo_design action - ADDED
 - `theme.kit` in a blueprint is deprecated: it is read as `design` for the blockstrap builder - CHANGED
 - Removed the ayecode_blueprint_apply_kit action, which nothing listened to. Use ayecode_blueprint_apply_design - REMOVED

@@ -34,6 +34,12 @@ final class Blueprint_Run {
 	const META_KEY = '_asf_blueprint_run';
 
 	/**
+	 * Transient that remembers whether any blog post carries a run's stamp: "yes"
+	 * or "no". Forgotten whenever the stamp is added to or removed from a post.
+	 */
+	const HAS_POSTS_TRANSIENT = 'asf_blueprint_has_posts';
+
+	/**
 	 * The run's stored state.
 	 *
 	 * @var array
@@ -291,6 +297,58 @@ final class Blueprint_Run {
 			'what'   => $what,
 			'reason' => $reason,
 		];
+	}
+
+	/**
+	 * Whether the site holds blog posts a blueprint run created, such as a demo's
+	 * sample posts, so a product can remind people to remove them before the site
+	 * goes live. A post in the trash does not count. One query, then cached until
+	 * a post gains or loses the stamp, or goes into or comes out of the trash.
+	 *
+	 * @return bool
+	 */
+	public static function site_has_demo_posts(): bool {
+		$known = get_transient( self::HAS_POSTS_TRANSIENT );
+
+		if ( 'yes' === $known || 'no' === $known ) {
+			return 'yes' === $known;
+		}
+
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- One existence check, cached in a transient.
+		$has = (bool) $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = %s AND p.post_type = 'post' AND p.post_status <> 'trash' LIMIT 1", self::META_KEY ) );
+
+		set_transient( self::HAS_POSTS_TRANSIENT, $has ? 'yes' : 'no', DAY_IN_SECONDS );
+
+		return $has;
+	}
+
+	/**
+	 * Forgets the cached answer of site_has_demo_posts() when the run stamp is
+	 * added to or removed from a post. Hooked to added_post_meta and
+	 * deleted_post_meta, which a post's deletion fires for each of its meta.
+	 *
+	 * @param mixed  $meta_ids  The meta ids.
+	 * @param int    $object_id The post id.
+	 * @param string $meta_key  The meta key.
+	 *
+	 * @return void
+	 */
+	public static function forget_demo_posts( $meta_ids, $object_id, $meta_key ): void {
+		if ( self::META_KEY === $meta_key ) {
+			delete_transient( self::HAS_POSTS_TRANSIENT );
+		}
+	}
+
+	/**
+	 * Forgets the cached answer of site_has_demo_posts() when a post goes into or
+	 * comes out of the trash. Hooked to trashed_post and untrashed_post.
+	 *
+	 * @return void
+	 */
+	public static function forget_demo_posts_on_trash(): void {
+		delete_transient( self::HAS_POSTS_TRANSIENT );
 	}
 
 	/**

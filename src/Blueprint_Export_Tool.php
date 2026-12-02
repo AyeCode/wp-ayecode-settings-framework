@@ -32,7 +32,7 @@ class Blueprint_Export_Tool extends Abstract_Tool {
 			parent::describe(),
 			[
 				'name'        => __( 'Export blueprint', 'ayecode-connect' ),
-				'description' => __( 'Writes this site as a blueprint: title, pages, menus and what each product adds. Changes nothing.', 'ayecode-connect' ),
+				'description' => __( 'Writes this site as a blueprint: title, pages, blog posts, menus and what each product adds. Changes nothing.', 'ayecode-connect' ),
 			]
 		);
 	}
@@ -44,7 +44,7 @@ class Blueprint_Export_Tool extends Abstract_Tool {
 		return [
 			'include'  => [
 				'type'        => 'string',
-				'description' => __( 'Top-level keys to export, comma separated, for example site,pages,menus,design,geodirectory. Empty exports everything.', 'ayecode-connect' ),
+				'description' => __( 'Top-level keys to export, comma separated, for example site,pages,posts,menus,design,geodirectory. Empty exports everything.', 'ayecode-connect' ),
 				'default'     => '',
 			],
 			'listings' => [
@@ -52,6 +52,18 @@ class Blueprint_Export_Tool extends Abstract_Tool {
 				'minimum'     => 0,
 				'description' => __( 'The most sample items per type a product exports. 0 exports none.', 'ayecode-connect' ),
 				'default'     => 200,
+			],
+			'posts'    => [
+				'type'        => 'integer',
+				'minimum'     => 0,
+				'maximum'     => Blueprint_Exporter::MAX_POSTS,
+				'description' => __( 'The most published blog posts to export, newest first. 0 exports none.', 'ayecode-connect' ),
+				'default'     => Blueprint_Exporter::MAX_POSTS,
+			],
+			'reviews'  => [
+				'type'        => 'boolean',
+				'description' => __( 'False leaves reviews out of what a product exports, for a site whose reviews were written by real customers.', 'ayecode-connect' ),
+				'default'     => true,
 			],
 			'media'    => [
 				'type'        => 'string',
@@ -71,6 +83,8 @@ class Blueprint_Export_Tool extends Abstract_Tool {
 			[
 				'include'  => (string) $request->get_arg( 'include', '' ),
 				'listings' => (int) $request->get_arg( 'listings', 200 ),
+				'posts'    => (int) $request->get_arg( 'posts', Blueprint_Exporter::MAX_POSTS ),
+				'reviews'  => (bool) $request->get_arg( 'reviews', true ),
 				'media'    => (string) $request->get_arg( 'media', 'urls' ),
 			]
 		);

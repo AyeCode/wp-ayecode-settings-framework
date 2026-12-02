@@ -3,13 +3,14 @@
  * Blueprint Exporter
  *
  * Writes a blueprint from the site it runs on. This class builds the generic parts,
- * the title and front page, the extra pages and the navigation menus, and asks each
- * product and builder for its own part through a filter. The result is checked
- * against the schema before it is handed back, so an export that returns is one
- * that applies.
+ * the title and front page, the extra pages, the blog posts and the navigation menus,
+ * and asks each product and builder for its own part through a filter. The result is
+ * checked against the schema before it is handed back, so an export that returns is
+ * one that applies.
  *
  * Page content is never exported: it belongs to the design. Neither is anything that
- * is the site owner's own, such as permalinks or the time zone.
+ * is the site owner's own, such as permalinks or the time zone. Blog post content is
+ * exported, since nothing else carries it.
  *
  * @package AyeCode\SettingsFramework
  */
@@ -31,10 +32,17 @@ final class Blueprint_Exporter {
 	const MAX_MENU_ITEMS = 30;
 
 	/**
+	 * The most blog posts one blueprint holds, and the longest post content, as
+	 * the schema caps them.
+	 */
+	const MAX_POSTS        = 20;
+	const MAX_POST_CONTENT = 100000;
+
+	/**
 	 * Top-level keys the framework knows, in the order they are written. Product
 	 * keys follow in alphabetical order, so the file is the same every time.
 	 */
-	const KEY_ORDER = [ '$schema', 'version', 'meta', 'requires', 'site', 'plugins', 'theme', 'design', 'users', 'pages', 'menus' ];
+	const KEY_ORDER = [ '$schema', 'version', 'meta', 'requires', 'site', 'plugins', 'theme', 'design', 'users', 'pages', 'posts', 'menus' ];
 
 	/**
 	 * Exports this site as a blueprint. Checks no capability: the caller does.
@@ -43,6 +51,9 @@ final class Blueprint_Exporter {
 	 * @param array  $args    {
 	 *     @type string|string[] $include  Top-level keys to export. Empty for everything.
 	 *     @type int             $listings Most sample items per type a product exports. Default 200.
+	 *     @type int             $posts    Most blog posts exported, newest first. Default and most 20.
+	 *                                     0 exports none.
+	 *     @type bool            $reviews  False asks products to leave reviews out. Default true.
 	 *     @type string          $media    'urls' (default) or 'tokens'. With tokens, a file in this
 	 *                                     site's uploads is written as file:./media/<name>.
 	 * }
@@ -78,6 +89,12 @@ final class Blueprint_Exporter {
 
 		if ( $pages ) {
 			$blueprint['pages'] = $pages;
+		}
+
+		$posts = $export->wants( 'posts' ) ? self::posts( $export ) : [];
+
+		if ( $posts ) {
+			$blueprint['posts'] = $posts;
 		}
 
 		/**
@@ -222,6 +239,140 @@ final class Blueprint_Exporter {
 		}
 
 		return $items;
+	}
+
+	/**
+	 * The published blog posts, newest first, as the posts section applies them:
+	 * title, slug, content, excerpt, date, category and tag names, and the
+	 * featured image by its address (or a media token).
+	 *
+	 * @param Blueprint_Export $export The export.
+	 *
+	 * @return array
+	 */
+	private static function posts( Blueprint_Export $export ): array {
+		$limit = min( self::MAX_POSTS, max( 0, (int) $export->get_arg( 'posts', self::MAX_POSTS ) ) );
+
+		if ( ! $limit ) {
+			return [];
+		}
+
+		$found = get_posts(
+			[
+				'post_type'        => 'post',
+				'post_status'      => 'publish',
+				'orderby'          => [
+					'date' => 'DESC',
+					'ID'   => 'DESC',
+				],
+				'posts_per_page'   => $limit + 1,
+				'has_password'     => false,
+				'suppress_filters' => true,
+			]
+		);
+
+		if ( count( $found ) > $limit ) {
+			array_pop( $found );
+			/* translators: %d: how many posts were exported. */
+			$export->note( sprintf( __( 'Only the newest %d blog posts were exported.', 'ayecode-connect' ), $limit ) );
+		}
+
+		$default = (int) get_option( 'default_category' );
+		$uploads = wp_get_upload_dir();
+		$base    = (string) preg_replace( '#^https?:#i', '', (string) ( $uploads['baseurl'] ?? '' ) );
+		$items   = [];
+
+		foreach ( $found as $post ) {
+			$content = (string) $post->post_content;
+			$title   = self::clip( (string) $post->post_title, 200 );
+
+			if ( '' === $title || strlen( $content ) > self::MAX_POST_CONTENT ) {
+				/* translators: %s: post title or id. */
+				$export->note( sprintf( __( 'Blog post "%s" was left out: it has no title, or more content than a blueprint holds.', 'ayecode-connect' ), '' !== $title ? $title : '#' . (int) $post->ID ) );
+				continue;
+			}
+
+			// Files inside the content keep this site's address. A blueprint
+			// carries only the featured image.
+			if ( '' !== $base && false !== strpos( $content, $base ) ) {
+				/* translators: %s: post title. */
+				$export->note( sprintf( __( 'Blog post "%s" shows files from this site in its content. They keep this site\'s address.', 'ayecode-connect' ), $title ) );
+			}
+
+			$item = [
+				'title'   => $title,
+				'slug'    => (string) $post->post_name,
+				'content' => $content,
+			];
+
+			$excerpt = trim( (string) $post->post_excerpt );
+
+			if ( '' !== $excerpt ) {
+				$item['excerpt'] = self::clip( $excerpt, 1000 );
+			}
+
+			$item['date'] = (string) $post->post_date;
+
+			// The default category is left out: every site has one, under its own
+			// name, and a post with no category is filed there anyway.
+			$categories = array_filter(
+				(array) get_the_category( $post->ID ),
+				static function ( $term ) use ( $default ) {
+					return (int) $term->term_id !== $default;
+				}
+			);
+
+			if ( $categories ) {
+				$item['categories'] = array_slice( self::term_names( $categories ), 0, 5 );
+			}
+
+			$tags = get_the_tags( $post->ID );
+
+			if ( is_array( $tags ) && $tags ) {
+				$item['tags'] = array_slice( self::term_names( $tags ), 0, 10 );
+			}
+
+			$thumbnail = (int) get_post_thumbnail_id( $post );
+			$url       = $thumbnail ? (string) wp_get_attachment_image_url( $thumbnail, 'full' ) : '';
+
+			if ( '' !== $url ) {
+				$image = [ 'url' => $export->media( $url ) ];
+				$alt   = self::clip( (string) get_post_meta( $thumbnail, '_wp_attachment_image_alt', true ), 200 );
+
+				if ( '' !== $alt ) {
+					$image['alt'] = $alt;
+				}
+
+				$item['image'] = $image;
+			}
+
+			$items[] = $item;
+		}
+
+		return $items;
+	}
+
+	/**
+	 * Term names as plain text, sorted, so the file is the same every time.
+	 *
+	 * @param \WP_Term[] $terms The terms.
+	 *
+	 * @return string[]
+	 */
+	private static function term_names( array $terms ): array {
+		$names = [];
+
+		foreach ( $terms as $term ) {
+			$name = self::clip( (string) $term->name, 100 );
+
+			if ( '' !== $name ) {
+				$names[] = $name;
+			}
+		}
+
+		sort( $names );
+
+		return $names;
 	}
 
 	/**
