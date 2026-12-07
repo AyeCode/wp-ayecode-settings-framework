@@ -3,6 +3,8 @@
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
 ## [3.0.4-beta] — 2026-TBD
+- Settings pages no longer paint light and then switch to dark: the saved theme is applied as the page is parsed instead of waiting for Alpine - FIXED
+- Settings, wizard and setup builder pages open light unless dark was chosen with the toggle; the operating system preference is no longer followed - CHANGED
 - Added `posts` to blueprints: up to 20 blog posts with title, slug, content, excerpt, date, categories, tags and a featured image, created as published posts by Blueprint_Posts_Section (priority 35); a post whose slug exists is left alone, and undo removes the posts, their images and the terms the run created - ADDED
 - Added Blueprint_Media, which downloads a blueprint image into the media library from the hosts on the new ayecode_blueprint_image_hosts filter only; an image that cannot be had leaves its post without one and is noted in skipped - ADDED
 - blueprint_export writes the newest published blog posts, with the new `posts` argument (default and most 20, 0 for none), and takes a `reviews` argument (default true) that it passes to products so they can leave reviews out - ADDED

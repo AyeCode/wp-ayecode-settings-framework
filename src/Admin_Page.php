@@ -118,7 +118,14 @@ class Admin_Page {
         </style>
 
         <div class="bsui" x-data="ayecodeSettingsApp()" style="margin-left: -20px !important;">
-            <div class="asf-container mw-100" style="margin-bottom: -65px !important;" :data-bs-theme="theme">
+            <div class="asf-container mw-100" style="margin-bottom: -65px !important;" data-bs-theme="light" :data-bs-theme="theme">
+                <?php
+                // Runs as the container is parsed, so a saved dark choice is in the first
+                // paint. Waiting for Alpine paints the page light and then flips it.
+                wp_print_inline_script_tag(
+                    "try{if('dark'===localStorage.getItem('asf_theme')){document.currentScript.parentElement.setAttribute('data-bs-theme','dark');}}catch(e){}"
+                );
+                ?>
 
                 <?php include $templates_dir . 'partials/header.php'; ?>
 

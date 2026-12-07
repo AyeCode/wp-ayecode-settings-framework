@@ -2,6 +2,7 @@
 
 import * as actionsSvc from '@/services/actions';
 import * as connectSvc from '@/services/connect';
+import * as themeSvc from '@/services/theme';
 
 /**
  * Setup Wizard Alpine.js Component
@@ -38,11 +39,8 @@ export default function setupWizardComponent(frameworkConfig) {
 		init() {
 			console.log('Setup Wizard Component Initialized', this.config);
 
-			// Initialize theme from localStorage or system preference
-			const saved = localStorage.getItem('asf_theme');
-			const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-			this.theme = saved ? saved : (prefersDark ? 'dark' : 'light');
-			this.$watch('theme', (value) => localStorage.setItem('asf_theme', value));
+			// Light unless dark was chosen with the toggle
+			themeSvc.initTheme(this);
 
 			// Extract configuration
 			this.steps = this.config.steps || [];

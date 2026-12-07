@@ -2,6 +2,7 @@
 
 import { asfToolRequest, asfToolRunBatched } from '@/services/toolRequest';
 import * as connectSvc from '@/services/connect';
+import * as themeSvc from '@/services/theme';
 
 /**
  * Setup Builder Alpine.js Component
@@ -59,10 +60,7 @@ export default function setupBuilderComponent(frameworkConfig) {
 
 		// --- LIFECYCLE ---
 		init() {
-			const saved = localStorage.getItem('asf_theme');
-			const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-			this.theme = saved ? saved : (prefersDark ? 'dark' : 'light');
-			this.$watch('theme', (value) => localStorage.setItem('asf_theme', value));
+			themeSvc.initTheme(this);
 
 			// Nothing leaves the browser for this: the timezone names a city, and when it
 			// does not, the product's own fallback is used.
