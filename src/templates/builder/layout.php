@@ -87,7 +87,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 					<p class="text-center small text-body-secondary mt-3 mb-0" x-show="canConnect && !needsConnect">
 						<span x-text="cfg.connect.text"></span>
 						<button type="button" class="btn btn-link btn-sm align-baseline p-0" :disabled="isConnecting" @click="connectSite()"
-						        x-text="isConnecting ? strings.connecting : strings.connect_site"></button>
+						        x-text="isConnecting ? strings.connecting : (cfg.connect.label || strings.connect_site)"></button>
 					</p>
 
 					<p class="text-center small text-body-secondary mt-3 mb-0">
@@ -98,6 +98,29 @@ if ( ! defined( 'ABSPATH' ) ) {
 					<p class="text-center mt-2 mb-0" x-show="cfg.can_undo">
 						<button type="button" class="btn btn-link btn-sm text-body-secondary p-0" :disabled="busy" @click="startOver()"
 						        x-text="busy ? strings.undoing : strings.undo_setup"></button>
+					</p>
+				</div>
+
+				<!-- Offer: the description asks for an add-on this site cannot use yet. The plan is still being written behind it. -->
+				<div x-show="view === 'offer'" class="bg-body rounded-4 shadow p-4 p-md-5 mx-auto" style="max-width: 35rem;">
+					<p class="text-body-secondary mb-3" x-text="building"></p>
+					<h1 class="h3 fw-bold mb-4" x-text="offerItems.length === 1 ? offerItems[0] : strings.offer_heading"></h1>
+					<ul class="mb-4" x-show="offerItems.length > 1">
+						<template x-for="item in offerItems" :key="item">
+							<li x-text="item"></li>
+						</template>
+					</ul>
+					<p class="text-body-secondary mb-4" x-show="offerMessage" x-text="offerMessage"></p>
+					<div class="alert alert-warning" role="alert" x-show="error" x-text="error"></div>
+					<div class="d-grid gap-2">
+						<button type="button" class="btn btn-warning text-white fw-semibold py-2" x-show="offerConnect" :disabled="isConnecting" @click="chooseOffer('connect')"
+						        x-text="isConnecting ? strings.connecting : strings.offer_connect"></button>
+						<a class="btn btn-warning text-white fw-semibold py-2" target="_blank" rel="noopener" x-show="!offerConnect && cfg.connect.plans_url" :href="cfg.connect.plans_url" x-text="strings.see_plans"></a>
+						<button type="button" class="btn btn-outline-secondary text-body fw-semibold py-2" :disabled="isConnecting" @click="chooseOffer('without')" x-text="strings.offer_without"></button>
+					</div>
+					<p class="text-center small text-body-secondary mt-3 mb-0" x-show="offerConnect && cfg.connect.plans_url">
+						<span x-text="strings.no_membership"></span>
+						<a class="fw-semibold" target="_blank" rel="noopener" :href="cfg.connect.plans_url" x-text="strings.see_plans"></a>
 					</p>
 				</div>
 

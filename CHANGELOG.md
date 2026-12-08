@@ -3,6 +3,9 @@
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
 ## [3.0.4-beta] — 2026-TBD
+- Setup builder shows an offer when the generate tool answers with `offer` (`items`, `connect`, `message`), on a pending answer or with the plan: connect and plan again as the site, see plans (`connect.plans_url`), or build without it; nothing is built until the choice is made, and a description typed before leaving to connect is restored on return - ADDED
+- `is_connected()` and `is_member_active()` returned true for every site, a testing shortcut; they report the real AyeCode Connect and membership state again - FIXED
+- Setup builder `connect` takes a `label` for the words of the connect link under the input; empty keeps "Connect site" - ADDED
 - Settings pages no longer paint light and then switch to dark: the saved theme is applied as the page is parsed instead of waiting for Alpine - FIXED
 - Settings, wizard and setup builder pages open light unless dark was chosen with the toggle; the operating system preference is no longer followed - CHANGED
 - Added `posts` to blueprints: up to 20 blog posts with title, slug, content, excerpt, date, categories, tags and a featured image, created as published posts by Blueprint_Posts_Section (priority 35); a post whose slug exists is left alone, and undo removes the posts, their images and the terms the run created - ADDED

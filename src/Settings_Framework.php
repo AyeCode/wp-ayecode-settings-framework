@@ -1436,7 +1436,6 @@ abstract class Settings_Framework {
 	 * @return bool True if connected, false otherwise.
 	 */
 	protected function is_connected() {
-		return true; //  @todo remove after testing
 		return $this->is_site_connected();
 	}
 
@@ -1480,7 +1479,6 @@ abstract class Settings_Framework {
 	 * @return bool True if an active membership exists, false otherwise.
 	 */
 	protected function is_member_active( $domain = null ) {
-		return true;//  @todo remove after testing
 		// Use provided domain or get from child class
 		if ( null === $domain ) {
 			$domain = $this->get_membership_domain();

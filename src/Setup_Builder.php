@@ -48,7 +48,9 @@ abstract class Setup_Builder extends Setup_Wizard {
 	 *                            share (percent of the bar the planning stage takes,
 	 *                            default 65).
 	 *  - connect      (array)    Offer AyeCode Connect: show, text (the line beside the
-	 *                            link) and codes (generate tool error codes that a
+	 *                            link), label (the link's own words, "Connect site" when
+	 *                            empty), plans_url (where "See plans" goes when the
+	 *                            generate tool offers an add-on) and codes (generate tool error codes that a
 	 *                            connected site would not get; the error then carries
 	 *                            the connect button).
 	 *
@@ -98,13 +100,16 @@ abstract class Setup_Builder extends Setup_Wizard {
 		$builder['connect'] = wp_parse_args(
 			(array) $builder['connect'],
 			[
-				'show'  => false,
-				'text'  => '',
-				'codes' => [],
+				'show'      => false,
+				'text'      => '',
+				'label'     => '',
+				'plans_url' => '',
+				'codes'     => [],
 			]
 		);
 
 		$builder['connect']['connected'] = $this->is_site_connected();
+		$builder['connect']['plans_url'] = esc_url_raw( (string) $builder['connect']['plans_url'] );
 
 		$builder['tools'] = wp_parse_args(
 			(array) $builder['tools'],
@@ -165,6 +170,11 @@ abstract class Setup_Builder extends Setup_Wizard {
 				'replaces_setup' => __( 'Building again first removes everything setup created before.', 'ayecode-connect' ),
 				'replacing'      => __( 'Removing the earlier setup', 'ayecode-connect' ),
 				'connect_site'   => __( 'Connect site', 'ayecode-connect' ),
+				'offer_heading'  => __( 'This needs premium add-ons', 'ayecode-connect' ),
+				'offer_connect'  => __( 'Connect and include it', 'ayecode-connect' ),
+				'offer_without'  => __( 'Build without it', 'ayecode-connect' ),
+				'no_membership'  => __( 'No membership yet?', 'ayecode-connect' ),
+				'see_plans'      => __( 'See plans', 'ayecode-connect' ),
 				'undoing'        => __( 'Removing what setup created...', 'ayecode-connect' ),
 				'request_failed' => __( 'That did not work. Please try again.', 'ayecode-connect' ),
 			]

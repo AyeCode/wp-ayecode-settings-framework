@@ -11,6 +11,8 @@ Use it for a first-run setup. Use [`Setup_Wizard`](wizard-docs.md) when the job 
 - [The tools](#the-tools)
 - [The design choice](#the-design-choice)
 - [After the build](#after-the-build)
+- [Progress](#progress)
+- [Offering an add-on before the build](#offering-an-add-on-before-the-build)
 
 ---
 
@@ -57,7 +59,7 @@ class My_Setup extends \AyeCode\SettingsFramework\Setup_Builder {
 
 `privacy_note` is the only value printed as HTML, after `wp_kses_post()`. Everything else is printed as text. The screen has no stylesheet of its own: it is a dotted ground (`bg-dotted`), the wizard header without its own ground and shadow, and Bootstrap utilities, with its orange from the warning color. With `can_undo` on, the screen offers to start over, which runs the undo tool with `all` so every earlier run is removed, newest first. Building again does the same before it applies the new plan, once the plan has arrived, so two builds never mix; a line under the button says so.
 
-`connect` offers AyeCode Connect: `show` turns it on, `text` is the line shown under the input beside a "Connect site" link, and `codes` lists the generate tool's error codes that a connected site would not have had (a used up free allowance, for one). An error with one of those codes carries the connect button. Nothing is offered on a site that is already connected.
+`connect` offers AyeCode Connect: `show` turns it on, `text` is the line shown under the input beside a "Connect site" link, `label` replaces that link's words (the button on a rate limit error keeps "Connect site"), `plans_url` is where "See plans" goes on an offer (below), and `codes` lists the generate tool's error codes that a connected site would not have had (a used up free allowance, for one). An error with one of those codes carries the connect button. Nothing is offered on a site that is already connected.
 
 ---
 
@@ -120,3 +122,26 @@ When the plan arrives, its `summary` (one line, such as "8 listings and 6 catego
 
 During the build the bar follows the apply tool's progress, which is counted in weighted units. A section sets `protected $weight` (default 1) to how long one of its units takes next to a quick one, so a section that downloads images moves the bar as evenly as one that writes options. A section whose units have names overrides `item_label( array $item )`; the name and position are returned by each apply step as `detail` ("Blue Door Cafe (3 of 8)") and shown under the current step.
 
+## Offering an add-on before the build
+
+A generate tool may find that the description asks for something the site cannot use yet, such as a paid add-on. It says so with `offer`, on a `pending` answer, with the plan, or both:
+
+```php
+return $this->done( '', [
+    'pending'    => true,
+    'request_id' => $id,
+    'offer'      => [
+        'items'   => [ 'A page for each city needs Location Manager' ], // one line each
+        'connect' => true,  // the site is not connected: connecting is the next step
+        'message' => '',    // for a connected site: why it cannot use them
+    ],
+] );
+```
+
+The screen then shows the description, the line (or a general heading and the lines as a list when there is more than one), and two choices. With `connect` true they are "Connect and include it" and "Build without it", with a "See plans" link when `connect.plans_url` is set. With `connect` false they are "See plans" and "Build without it", under the `message`.
+
+- The plan keeps being written, and polled for, while the offer is on screen. Nothing is built until the choice is made.
+- "Build without it" builds the plan as it is. What the plan holds that the site cannot use is skipped by the sections, as always.
+- "Connect and include it" runs the connect flow. On a site that turns out to be connected the generate tool is asked again, so the plan is written for the site and not for an anonymous caller. Where connecting leaves the page, the description is kept in `sessionStorage` and is back in the input when the person returns.
+- An offer is shown once per build: the same `offer` repeated on later answers changes nothing, a different one (after connecting) is shown.
+- A plan that fails takes the offer away with it.

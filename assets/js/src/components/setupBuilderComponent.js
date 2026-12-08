@@ -19,6 +19,15 @@ export default function setupBuilderComponent(frameworkConfig) {
 	const fw = frameworkConfig || {};
 	const builder = (fw.wizard_config && fw.wizard_config.builder) || {};
 
+	// The answer to an offer on screen. Kept out of the component's state: Alpine
+	// wraps what it holds, and a wrapped promise cannot be awaited.
+	let offerAnswer = null;
+	let answerOffer = null;
+	let offersShown = [];
+
+	// A description typed before leaving to connect the site, so it is there on return.
+	const draftKey = 'asf_builder_draft_' + (fw.page_slug || '');
+
 	return {
 		// --- STATE ---
 		cfg: {
@@ -34,6 +43,8 @@ export default function setupBuilderComponent(frameworkConfig) {
 		isConnecting: false,
 		// True once a plan was refused for want of a connected site.
 		needsConnect: false,
+		// What the generate tool offers before building: { items, connect, message }.
+		offer: null,
 		view: 'ask',
 		description: '',
 		place: '',
@@ -65,6 +76,13 @@ export default function setupBuilderComponent(frameworkConfig) {
 			// Nothing leaves the browser for this: the timezone names a city, and when it
 			// does not, the product's own fallback is used.
 			this.place = this.timezoneCity() || this.cfg.place || '';
+
+			try {
+				this.description = window.sessionStorage.getItem(draftKey) || '';
+				window.sessionStorage.removeItem(draftKey);
+			} catch (e) {
+				// No storage: the box starts empty, as it always did.
+			}
 		},
 
 		toggleTheme() {
@@ -94,6 +112,79 @@ export default function setupBuilderComponent(frameworkConfig) {
 			} else {
 				connectSvc.notify(message, type);
 			}
+		},
+
+		// --- THE OFFER ---
+		get offerItems() {
+			return (this.offer && this.offer.items) || [];
+		},
+
+		get offerConnect() {
+			return !!(this.offer && this.offer.connect);
+		},
+
+		get offerMessage() {
+			return (this.offer && this.offer.message) || '';
+		},
+
+		/**
+		 * Shows an offer the generate tool sent with a plan, or with the news that one
+		 * is on its way. Each offer is shown once, however many answers repeat it.
+		 */
+		noteOffer(offer) {
+			if (!offer || !Array.isArray(offer.items) || !offer.items.length) return;
+
+			const signature = JSON.stringify(offer);
+
+			if (offersShown.includes(signature)) return;
+
+			offersShown.push(signature);
+			this.offer = offer;
+			this.error = '';
+			this.view = 'offer';
+			offerAnswer = new Promise((resolve) => {
+				answerOffer = resolve;
+			});
+		},
+
+		/** What the person chose, once they have: 'connect', 'without', or '' when nothing was offered. */
+		offerSettled() {
+			const answer = offerAnswer || Promise.resolve('');
+
+			offerAnswer = null;
+
+			return answer;
+		},
+
+		/** Forgets an offer nobody will answer, such as when the plan behind it failed. */
+		dropOffer() {
+			offerAnswer = null;
+			answerOffer = null;
+			this.offer = null;
+		},
+
+		async chooseOffer(choice) {
+			if (!answerOffer || this.isConnecting) return;
+
+			if (choice !== 'connect') {
+				this.view = 'building';
+				answerOffer('without');
+				return;
+			}
+
+			// Connecting may leave the page to authorise the site.
+			try {
+				window.sessionStorage.setItem(draftKey, this.building);
+			} catch (e) {
+				// Without storage the description is typed again on return.
+			}
+
+			await connectSvc.connectSite(this, () => {
+				this.needsConnect = false;
+				this.error = '';
+				this.view = 'building';
+				answerOffer('connect');
+			});
 		},
 
 		// --- COMPUTED ---
@@ -251,13 +342,26 @@ export default function setupBuilderComponent(frameworkConfig) {
 			this.finished = false;
 			this.view = 'building';
 			this.step(this.strings.planning || '');
+			this.dropOffer();
+			offersShown = [];
 
 			const stopClock = this.startPlanningClock();
-			const plan = await this.requestPlan(text);
+			const failed = (answer) => !answer.success || !answer.data || !answer.data.blueprint;
+			let plan = await this.requestPlan(text);
+
+			// An offer is answered while the plan is written, or after it when the
+			// person takes longer. A site connected to take it up is planned for
+			// again, now as itself, so the plan holds what its membership includes.
+			if (!failed(plan) && (await this.offerSettled()) === 'connect') {
+				plan = await this.requestPlan(text);
+
+				if (!failed(plan)) await this.offerSettled();
+			}
 
 			stopClock();
 
-			if (!plan.success || !plan.data || !plan.data.blueprint) {
+			if (failed(plan)) {
+				this.dropOffer();
 				this.busy = false;
 				this.error = (plan.data && plan.data.message) || this.strings.request_failed || '';
 				// The product names the failures a connected site would not have had.
@@ -349,6 +453,8 @@ export default function setupBuilderComponent(frameworkConfig) {
 				}
 
 				const data = plan.data || {};
+
+				if (plan.success) this.noteOffer(data.offer);
 
 				if (!plan.success || !data.pending || !data.request_id || args.timed_out) return plan;
 
