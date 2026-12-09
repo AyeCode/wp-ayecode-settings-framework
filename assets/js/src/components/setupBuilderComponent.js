@@ -99,10 +99,23 @@ export default function setupBuilderComponent(frameworkConfig) {
 		async connectSite() {
 			if (this.isConnecting) return;
 
+			this.keepDraft(this.description);
+
 			await connectSvc.connectSite(this, () => {
 				this.needsConnect = false;
 				this.error = '';
 			});
+		},
+
+		/** Connecting may leave the page to authorise the site, so the description is kept for the return. */
+		keepDraft(text) {
+			if (!text) return;
+
+			try {
+				window.sessionStorage.setItem(draftKey, text);
+			} catch (e) {
+				// Without storage the description is typed again on return.
+			}
 		},
 
 		/** The connect service reports its failures through this. */
@@ -172,12 +185,7 @@ export default function setupBuilderComponent(frameworkConfig) {
 				return;
 			}
 
-			// Connecting may leave the page to authorise the site.
-			try {
-				window.sessionStorage.setItem(draftKey, this.building);
-			} catch (e) {
-				// Without storage the description is typed again on return.
-			}
+			this.keepDraft(this.building);
 
 			await connectSvc.connectSite(this, () => {
 				this.needsConnect = false;

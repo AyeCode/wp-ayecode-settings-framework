@@ -140,6 +140,8 @@ abstract class Setup_Builder extends Setup_Wizard {
 			wp_die( esc_html__( 'You do not have sufficient permissions to access this page.', 'ayecode-connect' ) );
 		}
 
+		$this->print_cloak_style();
+
 		include __DIR__ . '/templates/builder/layout.php';
 	}
 

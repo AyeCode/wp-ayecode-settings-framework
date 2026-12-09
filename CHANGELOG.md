@@ -3,6 +3,9 @@
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
 ## [3.0.4-beta] — 2026-TBD
+- Tools REST API: `POST /tools/{id}/run` declares its `args` argument (the options of the tool), which the handler read without it being in the route's schema, and `id` has a description; an ability made from the route can now pass a tool its options - FIXED
+- Setup wizard and setup builder showed every step at once until the script started: the `[x-cloak]` rule is now printed with both screens, and a spinner shows until the script starts - FIXED
+- Setup builder lost the typed description when connecting from the link under the input; it is kept for the return as it is from the offer - FIXED
 - Setup builder shows an offer when the generate tool answers with `offer` (`items`, `connect`, `message`), on a pending answer or with the plan: connect and plan again as the site, see plans (`connect.plans_url`), or build without it; nothing is built until the choice is made, and a description typed before leaving to connect is restored on return - ADDED
 - `is_connected()` and `is_member_active()` returned true for every site, a testing shortcut; they report the real AyeCode Connect and membership state again - FIXED
 - Setup builder `connect` takes a `label` for the words of the connect link under the input; empty keeps "Connect site" - ADDED

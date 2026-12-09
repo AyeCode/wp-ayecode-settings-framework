@@ -92,8 +92,13 @@ final class Tool_Rest_Controller {
 				'permission_callback' => [ $this, 'permissions_check' ],
 				'args'                => [
 					'id'     => [
-						'type'     => 'string',
-						'required' => true,
+						'type'        => 'string',
+						'required'    => true,
+						'description' => __( 'The tool id.', 'ayecode-connect' ),
+					],
+					'args'   => [
+						'type'        => [ 'object', 'string' ],
+						'description' => __( 'The options of the tool, by name, as the tool lists them. A multipart request sends them JSON encoded.', 'ayecode-connect' ),
 					],
 					'step'   => [
 						'type'        => 'integer',

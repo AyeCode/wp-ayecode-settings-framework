@@ -97,8 +97,20 @@ abstract class Setup_Wizard extends Settings_Framework {
 			wp_die( esc_html__( 'You do not have sufficient permissions to access this page.', 'ayecode-connect' ) );
 		}
 
+		$this->print_cloak_style();
+
 		$templates_dir = dirname( __FILE__ ) . '/templates/wizard/';
 		include $templates_dir . 'layout.php';
+	}
+
+	/**
+	 * Prints the rule that keeps the screen hidden until its script has started.
+	 *
+	 * The layout carries x-cloak, but the rule for it is only printed by the settings pages. Without it every
+	 * step shows at once until the script runs. It is printed with the markup so it applies before the first paint.
+	 */
+	protected function print_cloak_style() {
+		echo '<style>[x-cloak] { display: none !important; }</style>';
 	}
 
 	/**

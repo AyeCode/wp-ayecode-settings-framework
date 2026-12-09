@@ -15,6 +15,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 ?>
 <div class="bsui">
+	<!-- Shown until the script starts, which then removes it -->
+	<div class="d-flex align-items-center justify-content-center vh-100" x-data x-init="$el.remove()">
+		<div class="spinner-border text-secondary" role="status">
+			<span class="visually-hidden"><?php esc_html_e( 'Loading...', 'ayecode-connect' ); ?></span>
+		</div>
+	</div>
 	<div class="d-flex flex-column vh-100 bg-dotted overflow-hidden"
 	     x-data="setupBuilderComponent(window.ayecodeWizardFramework)"
 	     :data-bs-theme="theme"
