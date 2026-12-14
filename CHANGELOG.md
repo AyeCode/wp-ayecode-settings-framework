@@ -3,6 +3,7 @@
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
 ## [3.0.4-beta] — 2026-TBD
+- A blueprint can set the number of posts on an archive page with `site.options.posts_per_page` (a whole number, 1 or more), undone with the rest of the run; the export writes it when the site is not on the WordPress default of 10 - ADDED
 - Dashboard widgets can read their data from a REST route of the product (`source`, with `params`) through the shared `AyeCode.api` client, each on its own after the page has painted; `ajax_action` widgets keep working as before - ADDED
 - Dashboard widget types `attention` (counts with a link each, and an all-clear line), `checklist` (steps with progress, hidden once finished), `activity`, `news` and `promo` (buttons, `hide_if_member`, `show_after` a checklist), and `stats` tiles take `description`, `change` and `url` and an optional `periods` switch - ADDED
 - Dashboard widgets take `column` (`main` or `side`) for a two column page, `dismissible` and `dismiss_days`; a dismissal is stored per user through the new `POST ayecode/v3/dashboard/dismissals` route - ADDED

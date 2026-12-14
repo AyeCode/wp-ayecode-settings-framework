@@ -306,13 +306,16 @@ $exported = Blueprint_Exporter::export( 'my_product', [ 'media' => 'tokens' ] );
 | `version`, `meta` | `meta.name` is the site title, `meta.source` is `export`. `meta.created` is left out so the file does not change between exports. |
 | `site.title`, `site.tagline` | The core options. |
 | `site.options.front_page`, `posts_page` | As page refs, when the site shows a static front page and the page is among the exported ones. Otherwise a note. |
+| `site.options.posts_per_page` | The number of posts on an archive page, only when it is not the WordPress default of 10. |
 | `pages` | Published pages, oldest first, at most 30, as `{ ref, title, slug }`. **Never content**: it lives in the design. |
 | `posts` | Published blog posts without a password, newest first, at most `posts`, as `{ title, slug, content, excerpt, date, categories, tags, image }`. The default category is left out (a post with none is filed there anyway). The featured image is written by its address, or as a media token with `media=tokens`. Files inside the content keep this site's address, with a note. |
 | `menus` | Classic navigation menus, at most 5, with the theme location each sits in. A site whose navigation is in template parts exports none. |
 
 Menu items: a page becomes `page` (its ref). A custom link becomes `url`, and a link inside this site is written from the site root (`/jobs/`). Anything else, and a page that was not exported, is offered to the product; with no answer the item is left out, with anything under it, and noted.
 
-Deliberately left out: database ids, page content, users, `requires`, drafts, private and trashed content, files inside post content, and every `site.options` key other than the two above (permalinks, time zone, date formats and search engine visibility are the site owner's own).
+Deliberately left out: database ids, page content, users, `requires`, drafts, private and trashed content, files inside post content, and every `site.options` key other than the three above (permalinks, time zone, date formats and search engine visibility are the site owner's own).
+
+`posts_per_page` is exported because it belongs to the layout, not to the owner's taste: an archive laid out in 3 columns ends every full page on a row of one card at the default of 10. It is the one WordPress setting for every archive, so it changes the blog's page size as well. A site still on 10 exports no key, and a blueprint without the key leaves the setting alone. On apply, a value that is not a whole number of 1 or more fails the schema check, and the section ignores it should it get that far.
 
 On apply, `posts_page` needs a static front page: the blueprint's own `front_page`, or one the site already has. Without one it is skipped with a note, because WordPress would otherwise stop using the theme's front page template on the home page. A demo site that wants a blog page therefore needs a real front page, not the `sample-page` an export leaves out.
 

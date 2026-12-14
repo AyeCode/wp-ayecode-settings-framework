@@ -69,6 +69,16 @@ class Blueprint_Site_Section extends Abstract_Blueprint_Section {
 			$items[] = [ 'blog_public', $options['blog_public'] ? '1' : '0' ];
 		}
 
+		// A whole number of 1 or more, or nothing is written: a page of 0 posts
+		// is not something to round a bad value to.
+		if ( isset( $options['posts_per_page'] ) && is_numeric( $options['posts_per_page'] ) ) {
+			$per_page = (int) $options['posts_per_page'];
+
+			if ( $per_page >= 1 && $per_page == $options['posts_per_page'] ) { // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- "12" is 12, 12.5 is not.
+				$items[] = [ 'posts_per_page', $per_page ];
+			}
+		}
+
 		if ( isset( $options['permalink_structure'] ) ) {
 			$items[] = [ 'permalink_structure', sanitize_option( 'permalink_structure', (string) $options['permalink_structure'] ) ];
 		}

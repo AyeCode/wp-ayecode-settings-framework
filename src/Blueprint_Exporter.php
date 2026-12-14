@@ -39,6 +39,12 @@ final class Blueprint_Exporter {
 	const MAX_POST_CONTENT = 100000;
 
 	/**
+	 * The posts per page count of a new WordPress site. A site still on it
+	 * exports no count.
+	 */
+	const DEFAULT_POSTS_PER_PAGE = 10;
+
+	/**
 	 * Top-level keys the framework knows, in the order they are written. Product
 	 * keys follow in alphabetical order, so the file is the same every time.
 	 */
@@ -142,10 +148,13 @@ final class Blueprint_Exporter {
 	}
 
 	/**
-	 * The site's title and tagline, and its front and posts pages as refs.
+	 * The site's title and tagline, its front and posts pages as refs, and the
+	 * number of posts on a page when it is not the WordPress default.
 	 *
 	 * Nothing else from Settings is exported: permalinks, the time zone, date
-	 * formats and search engine visibility are the site owner's own.
+	 * formats and search engine visibility are the site owner's own. The posts
+	 * per page count is the exception because it belongs to the layout: an
+	 * archive in 3 columns needs a page size that fills its last row.
 	 *
 	 * @param Blueprint_Export $export The export.
 	 *
@@ -187,6 +196,14 @@ final class Blueprint_Exporter {
 					)
 				);
 			}
+		}
+
+		// Only a count someone chose. Writing the default as well would put 10
+		// over the owner's own setting on every site the blueprint is applied to.
+		$per_page = (int) get_option( 'posts_per_page' );
+
+		if ( $per_page >= 1 && self::DEFAULT_POSTS_PER_PAGE !== $per_page ) {
+			$options['posts_per_page'] = $per_page;
 		}
 
 		// Never an empty list: it has to read as an object, or be absent.

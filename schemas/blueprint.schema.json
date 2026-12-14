@@ -75,6 +75,7 @@
             "start_of_week": { "type": "integer", "minimum": 0, "maximum": 6 },
             "permalink_structure": { "type": "string" },
             "blog_public": { "type": "boolean" },
+            "posts_per_page": { "type": "integer", "minimum": 1, "description": "Posts on a page of any archive, the blog included. Set it to a multiple of the archive's columns." },
             "front_page": { "$ref": "#/$defs/ref" },
             "posts_page": { "$ref": "#/$defs/ref" }
           },
