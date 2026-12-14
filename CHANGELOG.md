@@ -2,7 +2,7 @@
 
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
-## [3.0.4-beta] — 2026-TBD
+## [3.0.4-beta] — 2026-12-14
 - The admin script is versioned with the package version, not a fixed `1.2.0`, so a browser fetches it again after an update - FIXED
 - Import directories under uploads get an `index.php` and an `.htaccess` that refuses requests, and an uploaded file's name carries a 20 character random part in place of 8 - CHANGED
 - PHP 8.4 deprecation notice for the implicitly nullable `$framework` parameter of `System_Status_Handler` - FIXED
