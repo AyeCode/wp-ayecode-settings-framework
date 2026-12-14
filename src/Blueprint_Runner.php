@@ -39,6 +39,32 @@ final class Blueprint_Runner {
 	}
 
 	/**
+	 * Checks a blueprint as validate() does, and also says what an apply would
+	 * leave out for reasons already known, so it can be shown before the build.
+	 *
+	 * @param string $product   The product key.
+	 * @param array  $blueprint The decoded blueprint.
+	 * @param array  $options   Apply options; `set` and `exclude` are applied first.
+	 *
+	 * @return array|\WP_Error {
+	 *     @type array $plan    The plan, as a list of [ key, label, total ].
+	 *     @type array $skipped A list of [ what, reason ].
+	 * }
+	 */
+	public static function preview( string $product, array $blueprint, array $options = [] ) {
+		$run = self::prepare( $product, $blueprint, $options );
+
+		if ( is_wp_error( $run ) ) {
+			return $run;
+		}
+
+		return [
+			'plan'    => (array) $run->get( 'plan' ),
+			'skipped' => (array) $run->get( 'skipped' ),
+		];
+	}
+
+	/**
 	 * Validates and plans a blueprint and stores the run, ready for step().
 	 *
 	 * @param string $product   The product key.
@@ -106,7 +132,19 @@ final class Blueprint_Runner {
 			}
 
 			$problems = array_merge( $problems, $section->check( $context ) );
-			$total    = $section->count( $context );
+
+			// A section that already knows it will add nothing here is kept out of
+			// the plan and reported once. Decided now, so the answer is the same for
+			// every batch of the run and progress does not count work never done.
+			// Not part of the interface, so a section written before this still plans.
+			$left_out = method_exists( $section, 'left_out' ) ? (array) $section->left_out( $context ) : [];
+
+			if ( ! empty( $left_out['what'] ) ) {
+				$run->add_skipped( (string) $left_out['what'], (string) ( $left_out['reason'] ?? '' ) );
+				continue;
+			}
+
+			$total = $section->count( $context );
 
 			if ( $total > 0 ) {
 				$plan[] = [

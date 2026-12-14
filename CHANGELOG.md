@@ -3,6 +3,9 @@
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
 ## [3.0.4-beta] — 2026-TBD
+- WP-CLI `tool run` takes `--input=<json>`, the tool's arguments as one JSON object, so an argument named like a WP-CLI global flag (`prompt`, `context`, `user`) can be sent; a plain flag for the same argument wins, and `tool describe` names the arguments that need it - ADDED
+- Blueprints add their blog posts only to a blog with nothing of the owner's on it: a blog holding only "Hello world!" has it moved to the trash first, and any other post means none are added, with one line in `skipped` - CHANGED
+- `blueprint_validate` and a `blueprint_apply` dry run return `skipped` beside `plan`, and a section can leave itself out of a run before it starts with `left_out()` - ADDED
 - Tools REST API: `POST /tools/{id}/run` declares its `args` argument (the options of the tool), which the handler read without it being in the route's schema, and `id` has a description; an ability made from the route can now pass a tool its options - FIXED
 - Setup wizard and setup builder showed every step at once until the script started: the `[x-cloak]` rule is now printed with both screens, and a spinner shows until the script starts - FIXED
 - Setup builder lost the typed description when connecting from the link under the input; it is kept for the return as it is from the offer - FIXED

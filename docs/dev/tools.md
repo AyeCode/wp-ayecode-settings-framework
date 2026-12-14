@@ -220,7 +220,7 @@ Registered as `wp {cli_command} tool` when `cli_command` is set.
 ```bash
 wp geodir tool list [--group=<group>] [--format=<format>]
 wp geodir tool describe <id> [--format=<format>]
-wp geodir tool run <id> [--<arg>=<value>...] [--file=<path>] [--single-step] [--step=<n>] [--run_id=<id>] [--yes] [--format=json] [--result-file=<path>]
+wp geodir tool run <id> [--<arg>=<value>...] [--input=<json>] [--file=<path>] [--single-step] [--step=<n>] [--run_id=<id>] [--yes] [--format=json] [--result-file=<path>]
 ```
 
 - Flags are mapped onto `args_schema()`; both `--my_arg` and `--my-arg` are accepted. Flags the schema does not declare are ignored, so a typo cannot become an argument.
@@ -229,11 +229,22 @@ wp geodir tool run <id> [--<arg>=<value>...] [--file=<path>] [--single-step] [--
 - `--single-step` runs one step and prints the `--step` / `--run_id` needed to resume.
 - `--yes` skips the confirmation prompt.
 - An argument the schema types as `object` or `array` takes JSON: `--options='{"sample_listings":false}'`. An `array` also takes a comma separated list: `--keep=design,theme`.
-- `file`, `single-step`, `step`, `run_id`, `yes`, `format`, `result-file` and `group` belong to the command. A tool argument with one of those names cannot be set from the CLI.
+- `file`, `single-step`, `step`, `run_id`, `yes`, `format`, `result-file`, `group` and `input` belong to the command. A tool argument with one of those names cannot be set with a flag.
+- `--input=<json>` carries the tool's arguments as one JSON object of name to value. Values are already typed, so they go to the schema check as they are. A name the schema does not declare is an error, as is anything that is not a JSON object. An argument given both ways takes the flag's value.
 
 ```bash
 wp geodir tool run import_posts --file=./posts.csv --overwrite=1 --yes
 ```
+
+### Arguments named like a WP-CLI flag
+
+WP-CLI takes its global flags for itself before a command sees them: `--prompt`, `--context`, `--user`, `--url`, `--path`, `--debug`, `--quiet` and the rest. A tool argument with one of those names never arrives as a flag (`--prompt="..."` is silently dropped, `--context='{...}'` stops WP-CLI with "Unknown context"). Send it with `--input`:
+
+```bash
+wp geodir tool run blueprint_generate --input='{"prompt":"Dog friendly cafes in Glasgow","context":{"location":"Glasgow"}}' --yes
+```
+
+`tool describe <id>` names the arguments of a tool that have to be sent this way. The list of global flags is read from WP-CLI itself, so it follows the version installed. Do not rename an argument to get around a clash: REST, the admin screens and the abilities send the same names.
 
 ### Reading the result
 

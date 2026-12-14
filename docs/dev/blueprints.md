@@ -41,7 +41,7 @@ That registers the tools under the product and the generic sections (`plugins`, 
 | Tool | What it does |
 |---|---|
 | `blueprint_schema` | Returns the JSON Schema this site validates against: the base plus every registered product section. |
-| `blueprint_validate` | Checks a blueprint and returns the plan. Changes nothing. |
+| `blueprint_validate` | Checks a blueprint and returns the `plan`, with `skipped`: what an apply would leave out for a reason already known (see [Blog posts](#blog-posts)). Changes nothing. |
 | `blueprint_apply` | Applies a blueprint in batches. `dry_run` makes it behave like validate. |
 | `blueprint_undo` | Removes what a run created and restores the options it changed. Defaults to the most recent run. `all` undoes every run of the product, `keep` leaves some sections in place (see [Undo](#undo)). |
 | `blueprint_export` | Writes this site as a blueprint. A dev tool, only registered where `AYECODE_BLUEPRINT_EXPORT` is true (see [Exporting a blueprint](#exporting-a-blueprint)). |
@@ -223,6 +223,11 @@ A page such as About or Contact has its content in the design, not in the bluepr
 
 `Blueprint_Posts_Section` (priority 35, after `pages` at 30 so the blog page exists, before `site` at 40 and `menus` at 90, which run late so they can point at anything made before them) creates each post as a published `post` by the person applying.
 
+- **Only on a blog with nothing of the owner's on it.** Sample posts are never mixed in among real ones. The answer is found once, as the run is planned:
+  - The blog is empty, or holds only "Hello world!": that post goes to the trash (not deleted, not recorded, and undo does not bring it back) and the posts are added.
+  - The blog holds any other post: none are added. The section is kept out of the plan and `skipped` gets one line, "Blog posts: This site already has blog posts of its own." `blueprint_validate` and a `dry_run` report the same line, so a screen can say so before the build.
+  - A post of the owner's is a `post` in any status but `trash` and `auto-draft` that carries no run's stamp. A stamped post is sample content from an earlier run and blocks nothing.
+  - "Hello world!" is recognised as post 1, never saved since it was installed, that either keeps the slug `hello-world` or still has the comment WordPress installs with it (author address `wapuu@wordpress.example`, the same in every language). The translated slug is not tested: it is in the admin translations, which a REST or CLI request does not load. A post that fails the test counts as the owner's. Where the trash is switched off (`EMPTY_TRASH_DAYS` is 0) it is left in place.
 - **Found before created.** A post whose slug the site already has is left as it is, with nothing created for it, so applying the same blueprint again adds nothing.
 - **Dates.** Posts with no `date` are spread over the last six weeks by their place in the list, the first the newest, at a time of day taken from the title. The same blueprint gives the same spacing.
 - **The featured image** is downloaded by `Blueprint_Media::sideload()` from an allowed host only (see below). An external image (a leading `#`), an image given as `tags`, a host that is not allowed and a failed download each leave the post without an image and add a note to `skipped`. The post is still created.
@@ -377,6 +382,8 @@ A target is whatever the product's `ayecode_blueprint_menu_target` callback reso
 ---
 
 ## Writing a section
+
+A section that can tell before anything is applied that it will add nothing on this site overrides `left_out( Blueprint_Context $context ): array` and returns `[ 'what' => ..., 'reason' => ... ]`. The runner then keeps it out of the plan and adds the line to `skipped`, for a validate as for an apply. It must change nothing. The posts section uses it.
 
 Extend `Abstract_Blueprint_Section`, name the key (and the path, when the data sits deeper), and write `apply_item()`:
 

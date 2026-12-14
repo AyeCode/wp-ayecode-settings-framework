@@ -84,11 +84,11 @@ class Blueprint_Apply_Tool extends Abstract_Tool {
 			}
 
 			if ( $request->get_arg( 'dry_run', false ) ) {
-				$plan = Blueprint_Runner::validate( $product, $blueprint, (array) $request->get_arg( 'options', [] ) );
+				$preview = Blueprint_Runner::preview( $product, $blueprint, (array) $request->get_arg( 'options', [] ) );
 
-				return is_wp_error( $plan )
-					? $this->failed( $plan->get_error_message(), (string) $plan->get_error_code() )
-					: $this->done( __( 'The blueprint is valid. Nothing was changed.', 'ayecode-connect' ), [ 'plan' => $plan ] );
+				return is_wp_error( $preview )
+					? $this->failed( $preview->get_error_message(), (string) $preview->get_error_code() )
+					: $this->done( __( 'The blueprint is valid. Nothing was changed.', 'ayecode-connect' ), $preview );
 			}
 
 			$run = Blueprint_Runner::start( $product, $blueprint, (array) $request->get_arg( 'options', [] ) );

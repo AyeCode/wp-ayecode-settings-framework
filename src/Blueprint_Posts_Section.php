@@ -7,6 +7,10 @@
  * applying, with its categories, tags and featured image. A post whose slug already
  * exists is reused and left alone, as a page is.
  *
+ * Sample posts only go on a blog with nothing of the owner's on it. A blog that
+ * holds a post of its own gets none of them, and a blog holding only the post
+ * WordPress installs has that post moved to the trash first.
+ *
  * Runs at 35: after pages (30), so the blog page a post list lives on is already
  * there, and before the site options (40) and menus (90), which run late so they
  * can point at anything the content sections made.
@@ -66,6 +70,116 @@ class Blueprint_Posts_Section extends Abstract_Blueprint_Section {
 		}
 
 		return $problems;
+	}
+
+	/**
+	 * Leaves every post out when the blog already holds one of the owner's, so
+	 * sample posts are never mixed in among real ones. Asked once, as the run is
+	 * planned: asked per post, the first one added would block the rest.
+	 *
+	 * @inheritdoc
+	 */
+	public function left_out( Blueprint_Context $context ): array {
+		if ( ! $this->get_items( $context ) || ! self::blog_has_own_posts() ) {
+			return [];
+		}
+
+		return [
+			'what'   => __( 'Blog posts', 'ayecode-connect' ),
+			'reason' => __( 'This site already has blog posts of its own.', 'ayecode-connect' ),
+		];
+	}
+
+	/**
+	 * Moves the post WordPress installs to the trash before the first sample post
+	 * is added, so the two do not sit side by side. It is not recorded: undo leaves
+	 * it in the trash, where it can be restored by hand.
+	 *
+	 * @inheritdoc
+	 */
+	public function apply( Blueprint_Context $context, int $offset, int $limit ): void {
+		// With the trash switched off, wp_trash_post() deletes for good.
+		if ( 0 === $offset && EMPTY_TRASH_DAYS && ! self::blog_has_own_posts() ) {
+			$default = self::default_post_id();
+
+			if ( $default && 'trash' !== get_post_status( $default ) ) {
+				wp_trash_post( $default );
+			}
+		}
+
+		parent::apply( $context, $offset, $limit );
+	}
+
+	/**
+	 * Whether the blog holds a post that is the owner's: any post outside the trash
+	 * that no blueprint run stamped and that is not the one WordPress installs. A
+	 * stamped post is sample content from an earlier run, so it does not count.
+	 *
+	 * @return bool
+	 */
+	public static function blog_has_own_posts(): bool {
+		$found = get_posts(
+			[
+				'post_type'        => 'post',
+				'post_status'      => array_values( array_diff( get_post_stati(), [ 'trash', 'auto-draft', 'inherit' ] ) ),
+				'posts_per_page'   => 2,
+				'orderby'          => 'ID',
+				'order'            => 'ASC',
+				'fields'           => 'ids',
+				'suppress_filters' => true,
+				'no_found_rows'    => true,
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Two rows at most, once per run.
+				'meta_query'       => [
+					[
+						'key'     => Blueprint_Run::META_KEY,
+						'compare' => 'NOT EXISTS',
+					],
+				],
+			]
+		);
+
+		if ( ! $found ) {
+			return false;
+		}
+
+		return count( $found ) > 1 || self::default_post_id() !== (int) $found[0];
+	}
+
+	/**
+	 * The id of the post WordPress installs ("Hello world!"), when it is still as
+	 * installed. 0 when it is gone or cannot be told from a post someone wrote.
+	 *
+	 * It is post 1 and has never been saved since, and then either keeps the English
+	 * slug or still has the comment WordPress installs with it, whose author address
+	 * is the same in every language. The translated slug is not tested: it lives in
+	 * the admin translations, which a REST or CLI request does not load. In doubt the
+	 * answer is 0, and the post counts as the owner's: keeping "Hello world!" costs
+	 * nothing, removing a real post does.
+	 *
+	 * @return int
+	 */
+	public static function default_post_id(): int {
+		$post = get_post( 1 );
+
+		if ( ! $post || 'post' !== $post->post_type || $post->post_date_gmt !== $post->post_modified_gmt ) {
+			return 0;
+		}
+
+		if ( 'hello-world' === $post->post_name ) {
+			return 1;
+		}
+
+		$installed = get_comments(
+			[
+				'post_id'      => 1,
+				'author_email' => 'wapuu@wordpress.example',
+				'status'       => 'all',
+				'number'       => 1,
+				'fields'       => 'ids',
+			]
+		);
+
+		return $installed ? 1 : 0;
 	}
 
 	/**

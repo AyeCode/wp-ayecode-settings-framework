@@ -125,6 +125,20 @@ abstract class Abstract_Blueprint_Section implements Blueprint_Section_Interface
 	}
 
 	/**
+	 * Says the whole section will be left out of this run, when that is known
+	 * before anything is applied. The runner then keeps it out of the plan and
+	 * adds the answer to the skipped list, which validate reports too. Must change
+	 * nothing: it also runs for a validate.
+	 *
+	 * @param Blueprint_Context $context The run context.
+	 *
+	 * @return array Empty to run as usual, or [ 'what' => string, 'reason' => string ].
+	 */
+	public function left_out( Blueprint_Context $context ): array {
+		return [];
+	}
+
+	/**
 	 * The section's units of work. A list by default; override to flatten a nested
 	 * structure (listings inside post types) into one list.
 	 *

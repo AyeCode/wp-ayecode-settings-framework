@@ -146,6 +146,20 @@ final class Tool_Cli_Command {
 
 		\WP_CLI::log( '' );
 
+		$taken = $this->global_clashes( array_keys( $tool->args_schema() ) );
+
+		if ( $taken ) {
+			\WP_CLI::log(
+				sprintf(
+					/* translators: 1: argument names, 2: an example of the --input flag. */
+					__( 'WP-CLI keeps these names for its own flags, so they cannot be sent as flags: %1$s. Send them with %2$s', 'ayecode-connect' ),
+					implode( ', ', $taken ),
+					"--input='" . wp_json_encode( array_fill_keys( $taken, '...' ) ) . "'"
+				)
+			);
+			\WP_CLI::log( '' );
+		}
+
 		$rows = [];
 
 		foreach ( $tool->args_schema() as $key => $definition ) {
@@ -179,6 +193,11 @@ final class Tool_Cli_Command {
 	 * : Any argument declared by the tool's schema. An argument of type object or
 	 * array takes JSON, and an array also takes a comma separated list.
 	 *
+	 * [--input=<json>]
+	 * : The tool's arguments as one JSON object of name to value. The only way to
+	 * send an argument named like a WP-CLI global flag, such as prompt or context.
+	 * An argument also given as its own flag takes the flag's value.
+	 *
 	 * [--file=<path>]
 	 * : Path to a local file to feed the tool. It is copied into the framework's
 	 * temp directory and passed to the tool as import_filename.
@@ -209,6 +228,7 @@ final class Tool_Cli_Command {
 	 *     wp geodir tool run rebuild_index --yes
 	 *     wp geodir tool run import_posts --file=./posts.csv --overwrite=1 --yes
 	 *     wp geodir tool run blueprint_apply --file=./site.json --options='{"sample_listings":false}' --yes --result-file=/tmp/apply.json
+	 *     wp geodir tool run blueprint_generate --input='{"prompt":"Dog friendly cafes in Glasgow","context":{"location":"Glasgow"}}' --yes
 	 *
 	 * @param array $args       Positional arguments.
 	 * @param array $assoc_args Flags.
@@ -447,6 +467,10 @@ final class Tool_Cli_Command {
 	 * Maps CLI flags onto the tool's declared arguments. Flags the schema does not
 	 * declare are ignored, so a typo does not silently become an argument.
 	 *
+	 * --input is read first and a plain flag for the same argument wins, as the
+	 * more specific thing typed. Its values are already typed, so they go to the
+	 * schema check as they are.
+	 *
 	 * @param Tool_Interface $tool       The tool.
 	 * @param array          $assoc_args The flags.
 	 *
@@ -454,8 +478,8 @@ final class Tool_Cli_Command {
 	 */
 	private function map_args( Tool_Interface $tool, array $assoc_args ): array {
 		$schema   = $tool->args_schema();
-		$reserved = [ 'file', 'single-step', 'step', 'run_id', 'yes', 'format', 'result-file', 'group' ];
-		$input    = [];
+		$reserved = [ 'file', 'single-step', 'step', 'run_id', 'yes', 'format', 'result-file', 'group', 'input' ];
+		$input    = $this->read_input( $assoc_args );
 
 		if ( empty( $schema ) ) {
 			foreach ( $assoc_args as $key => $value ) {
@@ -465,6 +489,18 @@ final class Tool_Cli_Command {
 			}
 
 			return $input;
+		}
+
+		$unknown = array_diff( array_keys( $input ), array_keys( $schema ) );
+
+		if ( $unknown ) {
+			\WP_CLI::error(
+				sprintf(
+					/* translators: %s: argument names. */
+					__( '--input names arguments this tool does not take: %s', 'ayecode-connect' ),
+					implode( ', ', $unknown )
+				)
+			);
 		}
 
 		foreach ( $schema as $key => $definition ) {
@@ -484,6 +520,59 @@ final class Tool_Cli_Command {
 		}
 
 		return $input;
+	}
+
+	/**
+	 * Reads --input: every tool argument as one JSON object, so an argument can be
+	 * sent whatever it is called. WP-CLI takes its global flags (--prompt, --context,
+	 * --user and the rest) for itself before the command sees them.
+	 *
+	 * @param array $assoc_args The flags.
+	 *
+	 * @return array Argument name to value. Empty when the flag was not given.
+	 */
+	private function read_input( array $assoc_args ): array {
+		if ( ! array_key_exists( 'input', $assoc_args ) ) {
+			return [];
+		}
+
+		$raw = $assoc_args['input'];
+
+		// An object, not a list or a bare value: `{}` and `[]` both decode to an
+		// empty array, so the type is read before the values are.
+		if ( ! is_string( $raw ) || ! is_object( json_decode( $raw ) ) ) {
+			\WP_CLI::error( __( '--input must be a JSON object of argument name to value, for example --input=\'{"name":"value"}\'.', 'ayecode-connect' ) );
+		}
+
+		return (array) json_decode( $raw, true );
+	}
+
+	/**
+	 * The arguments, of those given, that WP-CLI would take for one of its own
+	 * global flags, in either spelling: --skip_plugins is also --skip-plugins.
+	 *
+	 * @param string[] $keys Argument names.
+	 *
+	 * @return string[]
+	 */
+	private function global_clashes( array $keys ): array {
+		// Handled before any command runs, and not in the spec.
+		$globals = [ 'help' ];
+
+		foreach ( \WP_CLI::get_configurator()->get_spec() as $name => $details ) {
+			if ( false !== ( $details['runtime'] ?? false ) ) {
+				$globals[] = (string) $name;
+			}
+		}
+
+		return array_values(
+			array_filter(
+				$keys,
+				static function ( $key ) use ( $globals ) {
+					return in_array( (string) $key, $globals, true ) || in_array( str_replace( '_', '-', (string) $key ), $globals, true );
+				}
+			)
+		);
 	}
 
 	/**

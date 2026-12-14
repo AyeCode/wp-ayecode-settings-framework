@@ -28,7 +28,7 @@ class Blueprint_Validate_Tool extends Abstract_Tool {
 			parent::describe(),
 			[
 				'name'        => __( 'Validate blueprint', 'ayecode-connect' ),
-				'description' => __( 'Checks a blueprint and reports the plan without changing anything.', 'ayecode-connect' ),
+				'description' => __( 'Checks a blueprint and reports the plan, and what would be left out, without changing anything.', 'ayecode-connect' ),
 			]
 		);
 	}
@@ -60,12 +60,12 @@ class Blueprint_Validate_Tool extends Abstract_Tool {
 			return $this->failed( $blueprint->get_error_message(), (string) $blueprint->get_error_code() );
 		}
 
-		$plan = Blueprint_Runner::validate( $request->get_product(), $blueprint );
+		$preview = Blueprint_Runner::preview( $request->get_product(), $blueprint );
 
-		if ( is_wp_error( $plan ) ) {
-			return $this->failed( $plan->get_error_message(), (string) $plan->get_error_code() );
+		if ( is_wp_error( $preview ) ) {
+			return $this->failed( $preview->get_error_message(), (string) $preview->get_error_code() );
 		}
 
-		return $this->done( __( 'The blueprint is valid.', 'ayecode-connect' ), [ 'plan' => $plan ] );
+		return $this->done( __( 'The blueprint is valid.', 'ayecode-connect' ), $preview );
 	}
 }
