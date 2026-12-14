@@ -32,8 +32,23 @@ class System_Status_Handler {
      * Constructor
      * @param Settings_Framework|null $framework The calling framework instance.
      */
-    public function __construct( Settings_Framework $framework = null ) {
+    public function __construct( ?Settings_Framework $framework = null ) {
         $this->framework = $framework;
+    }
+
+    /**
+     * Notes a section that could not be read, on a site that is logging for
+     * debugging. The page still renders without that section.
+     *
+     * @param string     $section The section that failed.
+     * @param \Throwable $e       What was thrown.
+     * @return void
+     */
+    private function log_failure( string $section, \Throwable $e ): void {
+        if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+            // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Only when the site is debugging.
+            error_log( 'ASF Status Error (' . $section . '): ' . $e->getMessage() );
+        }
     }
 
     /**
@@ -528,7 +543,7 @@ class System_Status_Handler {
             $rg_time = microtime(true) - $rg_start;
             $environment['remote_get_successful'] = ! is_wp_error( $remote_get_response ) && wp_remote_retrieve_response_code( $remote_get_response ) >= 200 && wp_remote_retrieve_response_code( $remote_get_response ) < 300;
             $environment['remote_get_response'] = is_wp_error( $remote_get_response ) ? $remote_get_response->get_error_message() : wp_remote_retrieve_response_code( $remote_get_response ) . ' (' . round($rg_time, 2) . 's)';
-        } catch (\Throwable $e) { error_log('ASF Status Error (Environment): ' . $e->getMessage()); }
+        } catch (\Throwable $e) { $this->log_failure( 'Environment', $e ); }
         return $environment;
     }
     private function get_database_info() {
@@ -550,7 +565,7 @@ class System_Status_Handler {
                 }
             }
             $database['database_tables'] = $tables; $database['database_size'] = $database_size;
-        } catch (\Throwable $e) { error_log('ASF Status Error (Database): ' . $e->getMessage()); }
+        } catch (\Throwable $e) { $this->log_failure( 'Database', $e ); }
         return $database;
     }
     private function get_post_type_counts() {
@@ -560,7 +575,7 @@ class System_Status_Handler {
             $placeholders = implode( ', ', array_fill( 0, count( $stati_list ), '%s' ) );
             // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
             $counts = $wpdb->get_results( $wpdb->prepare( "SELECT post_type AS 'type', count(1) AS 'count' FROM {$wpdb->posts} WHERE post_status IN ({$placeholders}) GROUP BY post_type;", $stati_list ) );
-        } catch (\Throwable $e) { error_log('ASF Status Error (Post Types): ' . $e->getMessage()); }
+        } catch (\Throwable $e) { $this->log_failure( 'Post Types', $e ); }
         return is_array( $counts ) ? $counts : [];
     }
     private function get_active_plugins() {
@@ -586,7 +601,7 @@ class System_Status_Handler {
                 ];
             }
             usort($plugins_data, function($a, $b) { return strcasecmp($a['name'], $b['name']); }); // Case-insensitive sort
-        } catch (\Throwable $e) { error_log('ASF Status Error (Plugins): ' . $e->getMessage()); }
+        } catch (\Throwable $e) { $this->log_failure( 'Plugins', $e ); }
         return $plugins_data;
     }
     private function get_theme_info() {
@@ -604,7 +619,7 @@ class System_Status_Handler {
                 $theme_info['parent_author_name'] = $parent_theme->get('Author'); $theme_info['parent_author_url'] = $parent_theme->{'Author URI'};
             } else { $theme_info['parent_name'] = ''; $theme_info['parent_version'] = ''; $theme_info['parent_version_latest'] = ''; $theme_info['parent_author_name'] = ''; $theme_info['parent_author_url'] = ''; }
             $theme_info['overrides'] = []; $theme_info['has_outdated_templates'] = false; // Placeholder
-        } catch (\Throwable $e) { error_log('ASF Status Error (Theme): ' . $e->getMessage()); }
+        } catch (\Throwable $e) { $this->log_failure( 'Theme', $e ); }
         return $theme_info;
     }
     private function get_security_info() {
@@ -612,7 +627,7 @@ class System_Status_Handler {
         try {
             $security['secure_connection'] = is_ssl();
             $security['hide_errors'] = ! ( defined( 'WP_DEBUG' ) && defined( 'WP_DEBUG_DISPLAY' ) && WP_DEBUG && WP_DEBUG_DISPLAY ) || 0 === intval( ini_get( 'display_errors' ) );
-        } catch (\Throwable $e) { error_log('ASF Status Error (Security): ' . $e->getMessage()); }
+        } catch (\Throwable $e) { $this->log_failure( 'Security', $e ); }
         return $security;
     }
     private function get_framework_settings() {
@@ -626,7 +641,7 @@ class System_Status_Handler {
                     'default_status' => $settings['default_status'] ?? 'publish',
                 // Add more as needed
             ];
-        } catch (\Throwable $e) { error_log('ASF Status Error (Settings): ' . $e->getMessage()); }
+        } catch (\Throwable $e) { $this->log_failure( 'Settings', $e ); }
         return $settings_data;
     }
     private function get_framework_pages() {
@@ -648,7 +663,7 @@ class System_Status_Handler {
                         'shortcode' => $shortcode, 'shortcode_required' => $shortcode_required, 'shortcode_present' => $shortcode_present,
                 ];
             }
-        } catch (\Throwable $e) { error_log('ASF Status Error (Pages): ' . $e->getMessage()); }
+        } catch (\Throwable $e) { $this->log_failure( 'Pages', $e ); }
         return $pages_output;
     }
 

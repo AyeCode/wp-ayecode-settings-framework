@@ -6,7 +6,7 @@
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 ?>
-<div x-data="listTableComponent(activePageConfig)" x-init="console.log('[List Table DIV] x-init, config.id:', config.id)">
+<div x-data="listTableComponent(activePageConfig)">
     <h2 class="h3" x-text="activePageConfig.page_title || activePageConfig.name"></h2>
     <template x-if="activePageConfig.description">
         <p class="text-muted" x-html="activePageConfig.description"></p>

@@ -92,13 +92,10 @@ document.addEventListener('DOMContentLoaded', function () {
         console.error('Alpine.js is required for AyeCode Settings Framework');
         return;
     }
-    // Alpine is started globally now, so this can be simplified.
-    console.log('AyeCode Settings Framework ready');
 });
 
 document.addEventListener("alpine:init", () => {
     if (Alpine.directive("sort")) {
-        console.log("x-sort directive is available ✅");
         // Register our new list table component globally with Alpine.
         // Now, any element with `x-data="listTableComponent"` will use our new component.
         window.Alpine.data('listTableComponent', listTableComponent);
@@ -115,7 +112,5 @@ document.addEventListener("alpine:init", () => {
         // Register the builder component
         window.Alpine.data('setupBuilderComponent', setupBuilderComponent);
 
-    } else {
-        console.log("x-sort directive not found ❌");
     }
 });

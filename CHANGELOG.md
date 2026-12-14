@@ -3,6 +3,12 @@
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
 ## [3.0.4-beta] — 2026-TBD
+- The admin script is versioned with the package version, not a fixed `1.2.0`, so a browser fetches it again after an update - FIXED
+- Import directories under uploads get an `index.php` and an `.htaccess` that refuses requests, and an uploaded file's name carries a 20 character random part in place of 8 - CHANGED
+- PHP 8.4 deprecation notice for the implicitly nullable `$framework` parameter of `System_Status_Handler` - FIXED
+- Debug `console.log` calls are gone from the admin script, and the system status and connection checks write to the error log only with `WP_DEBUG` on - REMOVED
+- Messages sent back by the extension, tool, upload and content pane handlers are translatable - FIXED
+- Downloads no longer carry `docs/`, `CLAUDE.md`, the standards and AI rule files, `.github/`, `phpcs.xml.dist`, `.editorconfig` or `package-lock.json` - CHANGED
 - A blueprint can set the number of posts on an archive page with `site.options.posts_per_page` (a whole number, 1 or more), undone with the rest of the run; the export writes it when the site is not on the WordPress default of 10 - ADDED
 - Dashboard widgets can read their data from a REST route of the product (`source`, with `params`) through the shared `AyeCode.api` client, each on its own after the page has painted; `ajax_action` widgets keep working as before - ADDED
 - Dashboard widget types `attention` (counts with a link each, and an all-clear line), `checklist` (steps with progress, hidden once finished), `activity`, `news` and `promo` (buttons, `hide_if_member`, `show_after` a checklist), and `stats` tiles take `description`, `change` and `url` and an optional `periods` switch - ADDED

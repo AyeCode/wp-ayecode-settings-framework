@@ -37,8 +37,6 @@ export default function setupWizardComponent(frameworkConfig) {
 
 		// --- LIFECYCLE ---
 		init() {
-			console.log('Setup Wizard Component Initialized', this.config);
-
 			// Light unless dark was chosen with the toggle
 			themeSvc.initTheme(this);
 
@@ -54,16 +52,6 @@ export default function setupWizardComponent(frameworkConfig) {
 			this.wizardData.user_membership_status = this.isPaidUser ? 'paid' : 'free';
 			this.wizardData.is_connected = this.isConnected;
 			this.wizardData.is_member_active = this.isMemberActive;
-
-			// Debug: Log membership status
-			console.log('Membership Status Initialized:', {
-				isConnected: this.isConnected,
-				isMemberActive: this.isMemberActive,
-				isPaidUser: this.isPaidUser,
-				user_membership_status: this.wizardData.user_membership_status,
-				is_connected_in_wizardData: this.wizardData.is_connected,
-				is_member_active_in_wizardData: this.wizardData.is_member_active
-			});
 
 			// Initialize wizard data with defaults from fields
 			this.steps.forEach(step => {
@@ -96,8 +84,6 @@ export default function setupWizardComponent(frameworkConfig) {
 			this.steps.forEach(step => {
 				step.fields?.forEach(field => actionsSvc.initActionButtonState(this, field));
 			});
-
-			console.log('Wizard Data Initialized:', this.wizardData);
 		},
 
 		// --- ACTION SERVICE CONTRACT ---
@@ -219,7 +205,6 @@ export default function setupWizardComponent(frameworkConfig) {
 		 */
 		async completeWizard() {
 			if (this.isActionRunning) return;
-			console.log('Wizard Completed with data:', this.wizardData);
 
 			// Optionally save wizard data via AJAX here
 			// For now, just navigate to complete step
@@ -309,19 +294,6 @@ export default function setupWizardComponent(frameworkConfig) {
 			if (typeof window.asfFieldRenderer !== 'undefined' && typeof window.asfFieldRenderer.evaluateConditions === 'function') {
 				const result = window.asfFieldRenderer.evaluateConditions(field.show_if, this.wizardData);
 
-				// Debug logging
-				if (field.id === 'premium_templates' || field.id === 'advanced_seo' || field.id === 'upgrade_prompt') {
-					console.log('Field visibility check:', {
-						fieldId: field.id,
-						show_if: field.show_if,
-						wizardData: {
-							user_membership_status: this.wizardData.user_membership_status,
-							is_connected: this.wizardData.is_connected,
-							is_member_active: this.wizardData.is_member_active
-						},
-						result: result
-					});
-				}
 
 				return result;
 			}
@@ -355,19 +327,6 @@ export default function setupWizardComponent(frameworkConfig) {
 				}
 			});
 
-			// Debug logging for fallback
-			if (field.id === 'premium_templates' || field.id === 'advanced_seo' || field.id === 'upgrade_prompt') {
-				console.log('Field visibility check (fallback):', {
-					fieldId: field.id,
-					show_if: field.show_if,
-					wizardData: {
-						user_membership_status: this.wizardData.user_membership_status,
-						is_connected: this.wizardData.is_connected,
-						is_member_active: this.wizardData.is_member_active
-					},
-					result: result
-				});
-			}
 
 			return result;
 		},

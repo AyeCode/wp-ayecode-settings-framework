@@ -106,7 +106,7 @@ class Extensions_Manager {
 				$this->$handler_method();
 			}
 		} else {
-			wp_send_json_error( [ 'message' => 'Unknown extension action.' ] );
+			wp_send_json_error( [ 'message' => __( 'Unknown extension action.', 'ayecode-connect' ) ] );
 		}
 	}
 
@@ -117,7 +117,7 @@ class Extensions_Manager {
 	 */
 	public function handle_connect_site() {
 		if ( ! current_user_can( 'install_plugins' ) || ! current_user_can( 'activate_plugins' ) ) {
-			wp_send_json_error( [ 'message' => 'You do not have permission to install and activate plugins.' ] );
+			wp_send_json_error( [ 'message' => __( 'You do not have permission to install and activate plugins.', 'ayecode-connect' ) ] );
 		}
 
 		// Define plugin slug and main file
@@ -190,7 +190,7 @@ class Extensions_Manager {
 	 */
 	public function handle_get_connect_url() {
 		if ( ! class_exists( 'AyeCode_Connect_Settings' ) ) {
-			wp_send_json_error( [ 'message' => 'Could not find AyeCode_Connect_Settings class. Please ensure AyeCode Connect is active.' ] );
+			wp_send_json_error( [ 'message' => __( 'Could not find AyeCode_Connect_Settings class. Please ensure AyeCode Connect is active.', 'ayecode-connect' ) ] );
 		}
 
 		$AyeCode_Connect_Settings = \AyeCode_Connect_Settings::instance();
@@ -211,7 +211,7 @@ class Extensions_Manager {
 		$item_data = isset( $_POST['item_data'] ) ? json_decode( wp_unslash( $_POST['item_data'] ) ) : null;
 
 		if ( ! $item_data || ! isset( $item_data->info->source ) ) {
-			wp_send_json_error( [ 'message' => 'Invalid item data provided.' ] );
+			wp_send_json_error( [ 'message' => __( 'Invalid item data provided.', 'ayecode-connect' ) ] );
 		}
 
 		// This hook allows other plugins (like a licensing client) to intercept the installation.
@@ -225,7 +225,7 @@ class Extensions_Manager {
 
 		if ( $pre_install_result === true ) {
 			// Another plugin handled the installation and activation. We're done.
-			wp_send_json_success( [ 'message' => 'Extension activated.' ] );
+			wp_send_json_success( [ 'message' => __( 'Extension activated.', 'ayecode-connect' ) ] );
 			return;
 		}
 
@@ -233,7 +233,7 @@ class Extensions_Manager {
 			$this->handle_install_and_activate_wp_org_item();
 		} else {
 			// If no hook intercepted it, and it's not from wp.org, then we need user guidance.
-			wp_send_json_error( [ 'guidance_needed' => true, 'message' => 'This is a premium extension.' ] );
+			wp_send_json_error( [ 'guidance_needed' => true, 'message' => __( 'This is a premium extension.', 'ayecode-connect' ) ] );
 		}
 	}
 
@@ -244,17 +244,19 @@ class Extensions_Manager {
 		$install_result = $this->handle_install_wp_org_item( true );
 
 		if ( ! $install_result['success'] ) {
-			wp_send_json_error( [ 'message' => 'Installation failed: ' . $install_result['message'] ] );
+			/* translators: %s: the error. */
+			wp_send_json_error( [ 'message' => sprintf( __( 'Installation failed: %s', 'ayecode-connect' ), $install_result['message'] ) ] );
 		}
 
 		$activate_result = $this->handle_activate_item( true );
 
 		if ( ! $activate_result['success'] ) {
 			// Even if activation fails, installation succeeded, which is a partial success.
-			wp_send_json_error( [ 'message' => 'Activation failed: ' . $activate_result['message'] ] );
+			/* translators: %s: the error. */
+			wp_send_json_error( [ 'message' => sprintf( __( 'Activation failed: %s', 'ayecode-connect' ), $activate_result['message'] ) ] );
 		}
 
-		wp_send_json_success( [ 'message' => 'Item installed and activated successfully.' ] );
+		wp_send_json_success( [ 'message' => __( 'Item installed and activated successfully.', 'ayecode-connect' ) ] );
 	}
 
 	/**
@@ -264,7 +266,7 @@ class Extensions_Manager {
 	 */
 	private function handle_install_wp_org_item( $return_result = false ) {
 		if ( ! current_user_can( 'install_plugins' ) && ! current_user_can( 'install_themes' ) ) {
-			$message = 'You do not have permission to install items.';
+			$message = __( 'You do not have permission to install items.', 'ayecode-connect' );
 			if ( $return_result ) return [ 'success' => false, 'message' => $message ];
 			wp_send_json_error( [ 'message' => $message ] );
 		}
@@ -274,7 +276,7 @@ class Extensions_Manager {
 		$type = $item_data->type ?? 'plugin';
 
 		if ( empty( $slug ) ) {
-			$message = 'Item slug not provided.';
+			$message = __( 'Item slug not provided.', 'ayecode-connect' );
 			if ( $return_result ) return [ 'success' => false, 'message' => $message ];
 			wp_send_json_error( [ 'message' => $message ] );
 		}
@@ -306,7 +308,7 @@ class Extensions_Manager {
 		}
 
 		if ( $return_result ) return [ 'success' => true ];
-		wp_send_json_success( [ 'message' => ucfirst($type) . ' installed successfully.' ] );
+		wp_send_json_success( [ 'message' => 'theme' === $type ? __( 'Theme installed successfully.', 'ayecode-connect' ) : __( 'Plugin installed successfully.', 'ayecode-connect' ) ] );
 	}
 
 	/**
@@ -320,7 +322,7 @@ class Extensions_Manager {
 		$type = $item_data->type ?? 'plugin';
 
 		if ( empty( $slug ) ) {
-			$message = 'Item slug not provided.';
+			$message = __( 'Item slug not provided.', 'ayecode-connect' );
 			if ( $return_result ) return [ 'success' => false, 'message' => $message ];
 			wp_send_json_error( [ 'message' => $message ] );
 		}
@@ -328,14 +330,14 @@ class Extensions_Manager {
 		$result = null;
 		if ( $type === 'theme' ) {
 			if ( ! current_user_can( 'switch_themes' ) ) {
-				$message = 'You do not have permission to activate themes.';
+				$message = __( 'You do not have permission to activate themes.', 'ayecode-connect' );
 				if ( $return_result ) return [ 'success' => false, 'message' => $message ];
 				wp_send_json_error( [ 'message' => $message ] );
 			}
 			switch_theme( $slug );
 		} else {
 			if ( ! current_user_can( 'activate_plugins' ) ) {
-				$message = 'You do not have permission to activate plugins.';
+				$message = __( 'You do not have permission to activate plugins.', 'ayecode-connect' );
 				if ( $return_result ) return [ 'success' => false, 'message' => $message ];
 				wp_send_json_error( [ 'message' => $message ] );
 			}
@@ -350,7 +352,7 @@ class Extensions_Manager {
 		}
 
 		if ( $return_result ) return [ 'success' => true ];
-		wp_send_json_success( [ 'message' => ucfirst($type) . ' activated.' ] );
+		wp_send_json_success( [ 'message' => 'theme' === $type ? __( 'Theme activated.', 'ayecode-connect' ) : __( 'Plugin activated.', 'ayecode-connect' ) ] );
 	}
 
 	/**
@@ -362,19 +364,19 @@ class Extensions_Manager {
 		$type = $item_data->type ?? 'plugin';
 
 		if ( empty( $slug ) ) {
-			wp_send_json_error( [ 'message' => 'Item slug not provided.' ] );
+			wp_send_json_error( [ 'message' => __( 'Item slug not provided.', 'ayecode-connect' ) ] );
 		}
 
 		if ( $type === 'theme' ) {
-			wp_send_json_error( [ 'message' => 'Theme deactivation is not supported from this screen.' ] );
+			wp_send_json_error( [ 'message' => __( 'Theme deactivation is not supported from this screen.', 'ayecode-connect' ) ] );
 		} else {
 			if ( ! current_user_can( 'activate_plugins' ) ) {
-				wp_send_json_error( [ 'message' => 'You do not have permission to deactivate plugins.' ] );
+				wp_send_json_error( [ 'message' => __( 'You do not have permission to deactivate plugins.', 'ayecode-connect' ) ] );
 			}
 			$main_file = $slug . '/' . $slug . '.php';
 			deactivate_plugins( $main_file );
 
-			wp_send_json_success( [ 'message' => 'Plugin deactivated.' ] );
+			wp_send_json_success( [ 'message' => __( 'Plugin deactivated.', 'ayecode-connect' ) ] );
 		}
 	}
 
@@ -384,7 +386,7 @@ class Extensions_Manager {
 	 */
 	public function handle_refresh_membership_status() {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_send_json_error( [ 'message' => 'You do not have permission to refresh membership status.' ] );
+			wp_send_json_error( [ 'message' => __( 'You do not have permission to refresh membership status.', 'ayecode-connect' ) ] );
 		}
 
 		// Check if AyeCode Connect is available and can refresh licenses

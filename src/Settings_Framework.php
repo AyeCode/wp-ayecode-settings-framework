@@ -378,7 +378,8 @@ abstract class Settings_Framework {
 		wp_enqueue_script( 'iconpicker' );
 
 		$assets_url = plugin_dir_url( dirname( __FILE__ ) ) . 'assets/';
-		$version    = self::VERSION;
+		// The package version, so a browser fetches the script again after an update.
+		$version    = defined( 'WP_AYECODE_SETTINGS_FRAMEWORK_VERSION' ) ? WP_AYECODE_SETTINGS_FRAMEWORK_VERSION : self::VERSION;
 
 		// 1. Enqueue the Alpine Sort plugin FIRST (already registered).
 		wp_enqueue_script( 'alpine-js-sort' );
@@ -762,13 +763,13 @@ abstract class Settings_Framework {
 	public function handle_tool_action() {
 		check_ajax_referer( 'asf_tool_action', 'nonce' );
 		if ( ! current_user_can( $this->get_capability() ) ) {
-			wp_send_json_error( [ 'message' => 'Permission denied.' ] );
+			wp_send_json_error( [ 'message' => __( 'Permission denied.', 'ayecode-connect' ) ] );
 			wp_die(); // Ensure execution stops
 		}
 
-		$tool_action = isset( $_POST['tool_action'] ) ? sanitize_key( $_POST['tool_action'] ) : '';
+		$tool_action = isset( $_POST['tool_action'] ) ? sanitize_key( wp_unslash( $_POST['tool_action'] ) ) : '';
 		if ( empty( $tool_action ) ) {
-			wp_send_json_error( [ 'message' => 'No tool action specified.' ] );
+			wp_send_json_error( [ 'message' => __( 'No tool action specified.', 'ayecode-connect' ) ] );
 			wp_die(); // Ensure execution stops
 		}
 
@@ -815,7 +816,7 @@ abstract class Settings_Framework {
 		// --- Fallback Error ---
 		// If we reach this point, no handler sent a response.
 		if ( ! headers_sent() ) {
-			wp_send_json_error( [ 'message' => 'Unknown tool action specified or no handler responded.' ] );
+			wp_send_json_error( [ 'message' => __( 'Unknown tool action specified or no handler responded.', 'ayecode-connect' ) ] );
 		}
 		wp_die(); // Final fallback to ensure script termination
 	}
@@ -875,11 +876,11 @@ abstract class Settings_Framework {
 	public function handle_temp_file_upload() {
 		check_ajax_referer( 'asf_tool_action', 'nonce' );
 		if ( ! current_user_can( $this->get_capability() ) ) {
-			wp_send_json_error( [ 'message' => 'Permission denied.' ] );
+			wp_send_json_error( [ 'message' => __( 'Permission denied.', 'ayecode-connect' ) ] );
 		}
 
 		if ( empty( $_FILES['import_file'] ) ) {
-			wp_send_json_error( [ 'message' => 'No file was uploaded.' ] );
+			wp_send_json_error( [ 'message' => __( 'No file was uploaded.', 'ayecode-connect' ) ] );
 		}
 
 		$stored = self::store_temp_upload( $this->page_slug, $_FILES['import_file'] );
@@ -947,12 +948,15 @@ abstract class Settings_Framework {
 			wp_mkdir_p( $upload_dir );
 		}
 
+		self::protect_temp_dir( AYECODE_SF_IMPORT_TEMP_DIR );
+		self::protect_temp_dir( $upload_dir );
+
 		// Use the validated extension from $file_info.
 		$file_ext = $file_info['ext'];
 
 		// Add a unique hash to the filename to prevent conflicts and make it non-guessable.
 		$file_name    = wp_basename( $file['name'], ".{$file_ext}" );
-		$hash         = substr( md5( uniqid( (string) rand(), true ) ), 0, 8 );
+		$hash         = strtolower( wp_generate_password( 20, false ) );
 		$new_filename = sanitize_file_name( "{$file_name}_{$hash}.{$file_ext}" );
 		$target_path  = $upload_dir . $new_filename;
 
@@ -974,17 +978,46 @@ abstract class Settings_Framework {
 
 
 	/**
+	 * Keeps an import directory from being read over HTTP. An import file can hold
+	 * personal data and sits under uploads until the daily cleanup removes it, so
+	 * the directory refuses requests where the server reads .htaccess and has an
+	 * index file to stop a listing where it does not. The random part of each file
+	 * name is what protects a file on a server that honors neither.
+	 *
+	 * @param string $dir The directory, with a trailing slash.
+	 *
+	 * @return void
+	 */
+	private static function protect_temp_dir( string $dir ): void {
+		if ( ! is_dir( $dir ) || ! wp_is_writable( $dir ) ) {
+			return;
+		}
+
+		$files = [
+			'index.php' => "<?php\n// Silence is golden.\n",
+			'.htaccess' => "<IfModule mod_authz_core.c>\n\tRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n\tDeny from all\n</IfModule>\n",
+		];
+
+		foreach ( $files as $name => $contents ) {
+			if ( ! file_exists( $dir . $name ) ) {
+				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Two small static files; WP_Filesystem may ask for credentials.
+				file_put_contents( $dir . $name, $contents );
+			}
+		}
+	}
+
+	/**
 	 * Handles the deletion of a single temporary file.
 	 */
 	public function handle_temp_file_delete() {
 		check_ajax_referer( 'asf_tool_action', 'nonce' );
 		if ( ! current_user_can( $this->get_capability() ) ) {
-			wp_send_json_error( [ 'message' => 'Permission denied.' ] );
+			wp_send_json_error( [ 'message' => __( 'Permission denied.', 'ayecode-connect' ) ] );
 		}
 
-		$filename = isset($_POST['filename']) ? sanitize_file_name($_POST['filename']) : '';
+		$filename = isset($_POST['filename']) ? sanitize_file_name( wp_unslash( $_POST['filename'] ) ) : '';
 		if (empty($filename)) {
-			wp_send_json_error(  [ 'message' => 'No filename provided.' ] );
+			wp_send_json_error(  [ 'message' => __( 'No filename provided.', 'ayecode-connect' ) ] );
 		}
 
 		$file_path = AYECODE_SF_IMPORT_TEMP_DIR . $this->page_slug . '/' . $filename;
@@ -994,10 +1027,10 @@ abstract class Settings_Framework {
 			if (wp_delete_file($file_path)) {
 				wp_send_json_success();
 			} else {
-				wp_send_json_error( [ 'message' => 'Could not delete the file.' ] );
+				wp_send_json_error( [ 'message' => __( 'Could not delete the file.', 'ayecode-connect' ) ] );
 			}
 		} else {
-			wp_send_json_error(  [ 'message' => 'Invalid file or file not found.' ]  );
+			wp_send_json_error(  [ 'message' => __( 'Invalid file or file not found.', 'ayecode-connect' ) ]  );
 		}
 	}
 
@@ -1008,13 +1041,13 @@ abstract class Settings_Framework {
 	public function handle_load_content_pane() {
 		check_ajax_referer( 'asf_tool_action', 'nonce' ); // Use the same nonce for simplicity
 		if ( ! current_user_can( $this->get_capability() ) ) {
-			wp_send_json_error( [ 'message' => 'Permission denied.' ] );
+			wp_send_json_error( [ 'message' => __( 'Permission denied.', 'ayecode-connect' ) ] );
 			wp_die();
 		}
 
-		$content_action = isset( $_POST['content_action'] ) ? sanitize_key( $_POST['content_action'] ) : '';
+		$content_action = isset( $_POST['content_action'] ) ? sanitize_key( wp_unslash( $_POST['content_action'] ) ) : '';
 		if ( empty( $content_action ) ) {
-			wp_send_json_error( [ 'message' => 'No content action specified.' ] );
+			wp_send_json_error( [ 'message' => __( 'No content action specified.', 'ayecode-connect' ) ] );
 			wp_die();
 		}
 
@@ -1026,7 +1059,7 @@ abstract class Settings_Framework {
 				$html = $status_handler->generate_html();
 				wp_send_json_success( [ 'html' => $html ] );
 			} else {
-				wp_send_json_error( [ 'message' => 'System Status Handler class not found.' ] );
+				wp_send_json_error( [ 'message' => __( 'System Status Handler class not found.', 'ayecode-connect' ) ] );
 			}
 			wp_die(); // Execution stops here for this action
 		}
@@ -1038,7 +1071,7 @@ abstract class Settings_Framework {
 
 		// --- Fallback Error if Hook Didn't Respond ---
 		if ( ! headers_sent() ) {
-			wp_send_json_error( [ 'message' => 'Unknown content action specified or no handler responded.' ] );
+			wp_send_json_error( [ 'message' => __( 'Unknown content action specified or no handler responded.', 'ayecode-connect' ) ] );
 		}
 		wp_die();
 	}
@@ -1476,7 +1509,10 @@ abstract class Settings_Framework {
 				}
 			} catch (\Exception $e) {
 				// Handle potential errors if instance() fails
-				error_log('Error checking AyeCode Connect status: ' . $e->getMessage());
+				if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+					// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Only when the site is debugging.
+					error_log( 'Error checking AyeCode Connect status: ' . $e->getMessage() );
+				}
 				return false;
 			}
 		}

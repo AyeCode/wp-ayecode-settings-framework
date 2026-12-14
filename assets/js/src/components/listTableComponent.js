@@ -69,8 +69,6 @@ export default function listTableComponent(config) {
         },
 
         init() {
-            console.log('[List Table] init() called for section:', this.config.id, this.config.name);
-
             // Initialize modal - using x-show instead of x-if ensures ref is available
             if (this.config.modal_config && this.$refs.editModal) {
                 this.modalInstance = new bootstrap.Modal(this.$refs.editModal);
@@ -93,7 +91,6 @@ export default function listTableComponent(config) {
                 });
             }
 
-            console.log('[List Table] About to call load_items()...');
             this.load_items();
 
             // Add event listener only if modal exists
@@ -108,17 +105,12 @@ export default function listTableComponent(config) {
             this.$watch('currentFilters', () => this.load_items(), { deep: true });
 
             // Listen for section change events from parent
-            console.log('[List Table] Setting up section-change listener');
             window.addEventListener('asf-section-changed', (e) => {
-                console.log('[List Table] Section changed event received!', e.detail);
                 const newSectionId = e.detail.sectionId;
                 const newSectionType = e.detail.sectionType;
 
                 // Only reload if it's a list_table section and different from what we last loaded
                 if (newSectionType === 'list_table' && newSectionId !== this._lastLoadedSectionId) {
-                    console.log('[List Table] Different list_table section detected!');
-                    console.log('[List Table] Last loaded:', this._lastLoadedSectionId, 'New section:', newSectionId);
-
                     // Update config to new activePageConfig
                     const newConfig = e.detail.activePageConfig;
 
@@ -284,12 +276,8 @@ export default function listTableComponent(config) {
         },
 
         async load_items() {
-            console.log('[List Table] load_items() called, action:', this.config.table_config.ajax_action_get, 'section:', this.config.id);
-            console.log('[List Table] _lastLoadedSectionId:', this._lastLoadedSectionId, 'config.id:', this.config.id);
-
             // Check if we've switched to a different section
             if (this._lastLoadedSectionId && this._lastLoadedSectionId !== this.config.id) {
-                console.log('[List Table] Section changed! Resetting state...');
                 // Reset state for new section
                 this.items = [];
                 this.searchQuery = '';
@@ -312,7 +300,6 @@ export default function listTableComponent(config) {
             this.isLoading = true;
             this.items = [];
             const result = await this.do_ajax(this.config.table_config.ajax_action_get);
-            console.log('[List Table] load_items() result:', result);
 
             if (result && result.success) {
                 // THE FIX:
