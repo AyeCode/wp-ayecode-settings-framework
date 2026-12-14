@@ -16,9 +16,11 @@ $framework = $this->framework;
 <header class="asf-header d-flex align-items-center px-4 justify-content-between bg-light-subtle border-bottom py-3 navbar">
 
     <div class="d-flex align-items-center">
+        <?php if ( empty( $is_dashboard_only ) ) : ?>
         <button class="navbar-toggler me-2 d-lg-none d-block" type="button" data-bs-toggle="collapse" data-bs-target="#asf-sidebar" aria-expanded="false" aria-controls="asf-sidebar">
             <span class="navbar-toggler-icon"></span>
         </button>
+        <?php endif; ?>
         <?php include __DIR__ . '/header-identity.php'; ?>
     </div>
     <div class="d-flex align-items-center">

@@ -58,7 +58,7 @@ if ( ! defined( 'ABSPATH' ) ) {
                                         <span x-text="group.groupTitle"></span>
                                     </h5>
                                     <ul class="list-group list-group-flush">
-                                        <template x-for="result in group.results" :key="result.url">
+                                        <template x-for="result in group.results" :key="result.url + '|' + result.title">
                                             <li class="list-group-item list-group-item-action border-0 rounded py-1">
                                                 <a href="#" @click.prevent="goToCustomLink(result)" class="text-decoration-none text-dark-subtle d-block p-2">
                                                     <div class="fw-bold">

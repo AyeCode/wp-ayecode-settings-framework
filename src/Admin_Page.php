@@ -42,6 +42,9 @@ class Admin_Page {
         }
 
         $templates_dir = dirname( __FILE__ ) . '/templates/';
+
+        $page_sections     = (array) ( $this->framework->get_config_raw()['sections'] ?? [] );
+        $is_dashboard_only = 1 === count( $page_sections ) && 'dashboard' === ( reset( $page_sections )['type'] ?? '' );
         ?>
         <style>
             /* try to hide notices on our settings pages */
@@ -131,11 +134,17 @@ class Admin_Page {
 
                 <div class="asf-settings-page d-flex" style="min-height: calc(100vh - 105px);">
 
-                    <?php include $templates_dir . 'partials/sidebar.php'; ?>
+                    <?php
+                    // A page that is one dashboard has nothing to navigate between, and
+                    // its widgets are cards already: no sidebar, and no box around them.
+                    if ( ! $is_dashboard_only ) {
+                        include $templates_dir . 'partials/sidebar.php';
+                    }
+                    ?>
 
                     <div class="main-content w-100 d-flex flex-column justify-content-between position-relative bg-secondary-subtle">
-                        <main class="asf-content container" :class="{ 'is-changing': isChangingView }">
-                            <div class="bg-light-subtle p-4 p-md-5 my-5 rounded border settings-pane-content fade-in"
+                        <main class="asf-content <?php echo $is_dashboard_only ? 'container-fluid px-3 px-md-4' : 'container'; ?>" :class="{ 'is-changing': isChangingView }">
+                            <div class="<?php echo $is_dashboard_only ? 'my-4' : 'bg-light-subtle p-4 p-md-5 my-5 rounded border'; ?> settings-pane-content fade-in"
                                  :key="currentSection + '-' + currentSubsection"
                                  x-cloak
                                  x-ref="settingsPane"

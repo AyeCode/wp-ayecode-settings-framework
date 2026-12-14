@@ -19,5 +19,9 @@ class Loader {
 	public function __construct() {
 		// Package-level hooks go here.
 		// Consumer plugins bootstrap themselves by instantiating Settings_Framework subclasses.
+
+		// A dashboard's dismiss buttons post here. Registered by the package, not by a
+		// page: the pages themselves are only built in the admin.
+		add_action( 'rest_api_init', [ Dashboard::class, 'register_routes' ] );
 	}
 }

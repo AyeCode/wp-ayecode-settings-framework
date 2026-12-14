@@ -3,6 +3,13 @@
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
 ## [3.0.4-beta] — 2026-TBD
+- Dashboard widgets can read their data from a REST route of the product (`source`, with `params`) through the shared `AyeCode.api` client, each on its own after the page has painted; `ajax_action` widgets keep working as before - ADDED
+- Dashboard widget types `attention` (counts with a link each, and an all-clear line), `checklist` (steps with progress, hidden once finished), `activity`, `news` and `promo` (buttons, `hide_if_member`, `show_after` a checklist), and `stats` tiles take `description`, `change` and `url` and an optional `periods` switch - ADDED
+- Dashboard widgets take `column` (`main` or `side`) for a two column page, `dismissible` and `dismiss_days`; a dismissal is stored per user through the new `POST ayecode/v3/dashboard/dismissals` route - ADDED
+- Added the `Dashboard` class: `prepare_widgets()` keeps a dismissed promo, or one a member should not see, off the page, and `get_news_items()` reads a feed for a product's news route and caches it for twelve hours - ADDED
+- `quick_links` links take `search` (opens the page's quick search) and `shortcut` (a hint such as Ctrl+K), `news` items show a picture (`image`, falling back to `image_full`), the `promo` card is solid in the primary color, and dashboard cards clip their corners - ADDED
+- The quick search broke when two custom search links shared an address; results are now keyed by address and title - FIXED
+- A page whose only section is a dashboard is drawn without the sidebar and without the box around the content - CHANGED
 - WP-CLI `tool run` takes `--input=<json>`, the tool's arguments as one JSON object, so an argument named like a WP-CLI global flag (`prompt`, `context`, `user`) can be sent; a plain flag for the same argument wins, and `tool describe` names the arguments that need it - ADDED
 - Blueprints add their blog posts only to a blog with nothing of the owner's on it: a blog holding only "Hello world!" has it moved to the trash first, and any other post means none are added, with one line in `skipped` - CHANGED
 - `blueprint_validate` and a `blueprint_apply` dry run return `skipped` beside `plan`, and a section can leave itself out of a run before it starts with `left_out()` - ADDED

@@ -302,6 +302,7 @@ abstract class Settings_Framework {
 		require_once $base_path . '/Field_Manager.php';   // The new decoupled field manager.
 		require_once $base_path . '/Extensions_Manager.php';
 		require_once $base_path . '/System_Status_Handler.php';
+		require_once $base_path . '/Dashboard.php';
 		require_once $base_path . '/Setup_Wizard.php';     // Setup Wizard base class.
 
 		// The tools layer. Registration happens in the host plugin, but the classes
@@ -385,8 +386,20 @@ abstract class Settings_Framework {
 		// 2. Enqueue Alpine.js Core SECOND (already registered with sort dependency).
 		wp_enqueue_script( 'alpine-js' );
 
-		// 3. Your main app script depends on the Alpine core being ready.
-		wp_enqueue_script( 'ayecode-settings-framework-admin', $assets_url . 'dist/js/settings.js', [ 'alpine-js' ], $version, true );
+		// 3. Your main app script depends on the Alpine core being ready. Dashboard
+		// widgets read their data through the shared REST client, which Super Duper
+		// ships; without it those widgets report that they could not load.
+		$dependencies = [ 'alpine-js' ];
+
+		if ( class_exists( '\AyeCode\SuperDuper\Rest\ClientAssets' ) ) {
+			\AyeCode\SuperDuper\Rest\ClientAssets::register();
+		}
+
+		if ( wp_script_is( 'ayecode-api', 'registered' ) ) {
+			$dependencies[] = 'ayecode-api';
+		}
+
+		wp_enqueue_script( 'ayecode-settings-framework-admin', $assets_url . 'dist/js/settings.js', $dependencies, $version, true );
 
 		// 4. Add 'defer' to the Alpine scripts. WordPress will respect the dependency order.
 		add_filter( 'script_loader_tag', [ $this, 'add_defer_to_alpine_scripts' ], 10, 2 );
@@ -428,6 +441,7 @@ abstract class Settings_Framework {
 				'content_pane_ajax_action' => 'asf_content_pane_' . $this->page_slug,
 				'file_upload_ajax_action' => 'asf_temp_file_upload_' . $this->page_slug,
 				'file_delete_ajax_action' => 'asf_temp_file_delete_' . $this->page_slug,
+				'page_slug'      => $this->page_slug,
 				'strings'        => [
 					'saving'            => __( 'Saving...', 'ayecode-connect' ),
 					'saved'             => __( 'Settings saved successfully!', 'ayecode-connect' ),
@@ -459,6 +473,10 @@ abstract class Settings_Framework {
 					'image_default' => __( 'Default', 'ayecode-connect' ),
 					// UI feedback
 					'copied_to_clipboard' => __( 'Copied to Clipboard', 'ayecode-connect' ),
+					// Dashboard
+					/* translators: 1: number of finished steps, 2: number of steps. */
+					'checklist_progress' => __( '%1$d of %2$d done', 'ayecode-connect' ),
+					'widget_load_failed' => __( 'This could not be loaded.', 'ayecode-connect' ),
 				],
 			];
 		}
@@ -1126,6 +1144,11 @@ abstract class Settings_Framework {
 						}
 						unset($item); // Unset reference
 					}
+				}
+
+				// A dashboard sends only the widgets this user should see.
+				if ( isset( $section['type'], $section['widgets'] ) && 'dashboard' === $section['type'] && is_array( $section['widgets'] ) ) {
+					$section['widgets'] = Dashboard::prepare_widgets( $section['widgets'], $this->page_slug, (bool) $this->is_member_active() );
 				}
 
 				// Existing logic for custom pages
