@@ -26,8 +26,9 @@ $asf_card_class = isset( $asf_card_class ) ? (string) $asf_card_class : '';
             </template>
             <template x-if="widget.periods && widget.periods.length">
                 <div class="btn-group btn-group-sm" role="group">
-                    <template x-for="option in widget.periods" :key="option.value">
-                        <button type="button" class="btn" :class="period[widget.id] === option.value ? 'btn-primary' : 'btn-outline-primary'" :aria-pressed="period[widget.id] === option.value ? 'true' : 'false'" @click="setPeriod(widget, option.value)" x-text="option.label"></button>
+                    <?php // btn-check: the template stays in the DOM as the first child, and Bootstrap would square off the first button after it. ?>
+                    <template x-for="option in widget.periods" :key="option.value" class="btn-check">
+                        <button type="button" class="btn" :class="period[widget.id] === option.value ? 'btn-primary' : 'btn-outline-secondary'" :aria-pressed="period[widget.id] === option.value ? 'true' : 'false'" @click="setPeriod(widget, option.value)" x-text="option.label"></button>
                     </template>
                 </div>
             </template>

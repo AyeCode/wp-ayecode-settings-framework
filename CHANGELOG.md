@@ -2,6 +2,9 @@
 
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
+## [3.0.5-beta] — 2026-TBD
+- Dashboard widget period buttons: the first one has its rounded left corners back, and the ones not selected have a grey outline, matching the extensions filter - FIXED
+
 ## [3.0.4-beta] — 2026-12-14
 - The admin script is versioned with the package version, not a fixed `1.2.0`, so a browser fetches it again after an update - FIXED
 - Import directories under uploads get an `index.php` and an `.htaccess` that refuses requests, and an uploaded file's name carries a 20 character random part in place of 8 - CHANGED
