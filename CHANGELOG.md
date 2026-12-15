@@ -2,7 +2,7 @@
 
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
-## [3.0.5-beta] — 2026-TBD
+## [3.0.5-beta] — 2026-12-15
 - Wizard "complete" step was unreadable in dark mode: the summary rows and upsell text now use colour mode aware classes - FIXED
 - A wizard step can declare an `ajax_action`: Continue (and Complete Setup on a last field step) runs it with the step's field values through the tool action transport, shows a busy state, moves on when it succeeds and stays on the step with the error when it fails; a step without it is plain navigation as before - ADDED
 - `Setup_Wizard::wizard_supports()` tells a product whether the loaded copy has `step_ajax_action` and `encoded_button_text`, so it can fall back on an older copy - ADDED
