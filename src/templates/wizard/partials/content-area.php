@@ -55,6 +55,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 							</template>
 						</div>
 
+						<!-- Why Continue did not move on: the error from the step's ajax_action -->
+						<div class="alert alert-danger mt-4 mb-0" role="alert"
+						     x-show="stepStates[step.id]?.message" x-cloak
+						     x-text="stepStates[step.id]?.message"></div>
+
 						<!-- Navigation Buttons - locked while a batched action is still running -->
 						<div class="d-flex gap-2 mt-4 justify-content-between">
 							<button class="btn btn-light-subtle border"
@@ -70,7 +75,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 							        :disabled="isActionRunning"
 							        :title="isActionRunning ? (strings.task_running || '') : ''">
 								<span x-show="isActionRunning" class="spinner-border spinner-border-sm me-2" x-cloak></span>
-								<span x-text="strings.continue || 'Continue'"></span>
+								<span x-text="stepStates[step.id]?.isSaving ? (strings.saving || strings.processing || 'Saving...') : (strings.continue || 'Continue')"></span>
 							</button>
 
 							<button class="btn btn-success ms-auto"
@@ -79,12 +84,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 							        :disabled="isActionRunning"
 							        :title="isActionRunning ? (strings.task_running || '') : ''">
 								<span x-show="isActionRunning" class="spinner-border spinner-border-sm me-2" x-cloak></span>
-								<span x-text="strings.complete_setup || 'Complete Setup'"></span>
+								<span x-text="stepStates[step.id]?.isSaving ? (strings.saving || strings.processing || 'Saving...') : (strings.complete_setup || 'Complete Setup')"></span>
 							</button>
 						</div>
 
 						<!-- Explains why navigation is locked -->
-						<p class="text-center text-muted small mt-3 mb-0" x-show="isActionRunning" x-cloak
+						<p class="text-center text-muted small mt-3 mb-0" x-show="isActionRunning && !isStepSaving" x-cloak
 						   x-text="strings.task_running || 'Please wait for the current task to finish.'"></p>
 					</div>
 				</template>

@@ -1,5 +1,6 @@
 import { registerRenderer } from '../index';
 import { renderCustomDesc } from '../helpers/desc';
+import { jsStringAttr } from '../helpers/html';
 
 registerRenderer('action_button', (field) => {
     const customDescHtml = renderCustomDesc(field);
@@ -26,7 +27,7 @@ registerRenderer('action_button', (field) => {
                     @click="executeAction('${field.id}')" 
                     :disabled="${statePath}?.isLoading">
               <span x-show="${statePath}?.isLoading" class="spinner-border spinner-border-sm me-2" x-cloak></span>
-              <span x-text="${statePath}?.isLoading ? strings.processing : (${statePath}?.has_dummy_data ? '${removeCfg.button_text}' : '${insertCfg.button_text}')"></span>
+              <span x-text="${statePath}?.isLoading ? strings.processing : (${statePath}?.has_dummy_data ? ${jsStringAttr(removeCfg.button_text)} : ${jsStringAttr(insertCfg.button_text)})"></span>
             </button>
           </div>
         </div>
@@ -41,10 +42,11 @@ registerRenderer('action_button', (field) => {
     }
 
     const buttonClass = field.button_class || 'btn-secondary';
-    const confirmMsg = field.confirm_message ? field.confirm_message.replace(/'/g, "\\'") : '';
+    // Labels and messages are translated text: they go into the Alpine expressions as
+    // encoded string literals, so an apostrophe or a quote cannot end the expression.
     const needsConfirm = field.confirm || false;
     const clickHandler = needsConfirm
-        ? `handleActionClick('${field.id}', true, '${confirmMsg}')`
+        ? `handleActionClick('${field.id}', true, ${jsStringAttr(field.confirm_message || '')})`
         : `executeAction('${field.id}')`;
 
     return `
@@ -60,7 +62,7 @@ registerRenderer('action_button', (field) => {
           </div>
           <button type="button" id="${field.id}" class="btn ${buttonClass}" @click="${clickHandler}" :disabled="${statePath}?.isLoading">
             <span x-show="${statePath}?.isLoading" class="spinner-border spinner-border-sm me-2" x-cloak></span>
-            <span x-text="${statePath}?.isLoading ? strings.processing : '${field.button_text || 'Run'}'"></span>
+            <span x-text="${statePath}?.isLoading ? strings.processing : ${jsStringAttr(field.button_text || 'Run')}"></span>
           </button>
         </div>
       </div>

@@ -3,6 +3,11 @@
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
 ## [3.0.5-beta] — 2026-TBD
+- Wizard "complete" step was unreadable in dark mode: the summary rows and upsell text now use colour mode aware classes - FIXED
+- A wizard step can declare an `ajax_action`: Continue (and Complete Setup on a last field step) runs it with the step's field values through the tool action transport, shows a busy state, moves on when it succeeds and stays on the step with the error when it fails; a step without it is plain navigation as before - ADDED
+- `Setup_Wizard::wizard_supports()` tells a product whether the loaded copy has `step_ajax_action` and `encoded_button_text`, so it can fall back on an older copy - ADDED
+- Wizard fields showed "wizardData." wherever a label or description said "settings.": only the Alpine binding attributes of a rendered field are pointed at the wizard's data now, never its text - FIXED
+- An apostrophe or a quote in an action button's `button_text` or `confirm_message` broke the button: both are written into the markup as encoded JavaScript strings - FIXED
 - Dashboard widget period buttons: the first one has its rounded left corners back, and the ones not selected have a grey outline, matching the extensions filter - FIXED
 
 ## [3.0.4-beta] — 2026-12-14

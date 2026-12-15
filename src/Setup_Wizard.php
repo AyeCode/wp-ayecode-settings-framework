@@ -114,6 +114,25 @@ abstract class Setup_Wizard extends Settings_Framework {
 	}
 
 	/**
+	 * Whether this copy of the wizard has an optional feature.
+	 *
+	 * A product can be loaded with an older copy of the package than the one it was written against.
+	 * It asks here before relying on something the wizard script has to do, and checks that the
+	 * method exists first: a copy from before the method was added has none of the features.
+	 *
+	 * - `step_ajax_action`: a step's own `ajax_action` is run with the step's field values when
+	 *   Continue is pressed, and the wizard only moves on once it has succeeded.
+	 * - `encoded_button_text`: an action button's `button_text` and `confirm_message` may hold
+	 *   apostrophes and quotes as they are, with no escaping by the product.
+	 *
+	 * @param string $feature The feature name.
+	 * @return bool
+	 */
+	public function wizard_supports( $feature ) {
+		return in_array( $feature, [ 'step_ajax_action', 'encoded_button_text' ], true );
+	}
+
+	/**
 	 * Processes the wizard configuration for JavaScript consumption.
 	 * Adds connection status and other runtime data.
 	 *
@@ -222,6 +241,7 @@ abstract class Setup_Wizard extends Settings_Framework {
 			'continue'         => __( 'Continue', 'ayecode-connect' ),
 			'skip'             => __( 'Skip', 'ayecode-connect' ),
 			'complete_setup'   => __( 'Complete Setup', 'ayecode-connect' ),
+			'saving'           => __( 'Saving...', 'ayecode-connect' ),
 			'go_to_dashboard'  => __( 'Go to Dashboard', 'ayecode-connect' ),
 
 			// Action buttons / batched tasks. Consumed by the shared action_button renderer.

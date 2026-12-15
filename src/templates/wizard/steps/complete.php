@@ -30,7 +30,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	<div class="mx-auto mb-4" style="max-width: 400px;">
 		<template x-if="step.summary_items && step.summary_items.length > 0">
 			<template x-for="item in step.summary_items" :key="item">
-				<div class="d-flex align-items-center gap-3 p-3 mb-2 bg-light rounded">
+				<div class="d-flex align-items-center gap-3 p-3 mb-2 bg-body-tertiary rounded">
 					<div class="bg-success rounded-circle d-flex align-items-center justify-content-center flex-shrink-0 text-white"
 					     style="width: 28px; height: 28px;">
 						<i class="fa-solid fa-check small"></i>
@@ -42,14 +42,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 		<!-- Default summary items if none provided -->
 		<template x-if="!step.summary_items || step.summary_items.length === 0">
-			<div class="d-flex align-items-center gap-3 p-3 mb-2 bg-light rounded">
+			<div class="d-flex align-items-center gap-3 p-3 mb-2 bg-body-tertiary rounded">
 				<div class="bg-success rounded-circle d-flex align-items-center justify-content-center flex-shrink-0 text-white"
 				     style="width: 28px; height: 28px;">
 					<i class="fa-solid fa-check small"></i>
 				</div>
 				<div class="text-start" x-text="(wizardData.directory_type || 'General') + ' ' + (strings.directory_configured || 'directory configured')"></div>
 			</div>
-			<div class="d-flex align-items-center gap-3 p-3 mb-2 bg-light rounded">
+			<div class="d-flex align-items-center gap-3 p-3 mb-2 bg-body-tertiary rounded">
 				<div class="bg-success rounded-circle d-flex align-items-center justify-content-center flex-shrink-0 text-white"
 				     style="width: 28px; height: 28px;">
 					<i class="fa-solid fa-check small"></i>
@@ -57,7 +57,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<div class="text-start" x-text="strings.theme_installed || 'Theme installed'"></div>
 			</div>
 			<template x-if="wizardData.add_sample_data">
-				<div class="d-flex align-items-center gap-3 p-3 mb-2 bg-light rounded">
+				<div class="d-flex align-items-center gap-3 p-3 mb-2 bg-body-tertiary rounded">
 					<div class="bg-success rounded-circle d-flex align-items-center justify-content-center flex-shrink-0 text-white"
 					     style="width: 28px; height: 28px;">
 						<i class="fa-solid fa-check small"></i>
@@ -76,9 +76,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<span x-text="' ' + (strings.youre_on_free_plan || 'You\'re on the FREE plan')"></span>
 			</div>
 
-			<div class="fw-semibold text-dark mb-3" x-text="strings.youre_missing_out || 'You\'re missing out on:'"></div>
+			<div class="fw-semibold text-body mb-3" x-text="strings.youre_missing_out || 'You\'re missing out on:'"></div>
 
-			<div class="d-flex flex-wrap gap-2 justify-content-center mb-3 small text-dark">
+			<div class="d-flex flex-wrap gap-2 justify-content-center mb-3 small text-body">
 				<template x-if="step.upsell_features && step.upsell_features.length > 0">
 					<template x-for="feature in step.upsell_features" :key="feature">
 						<span x-text="'• ' + feature"></span>
@@ -94,7 +94,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 				</template>
 			</div>
 
-			<div class="small mb-3 text-dark" x-text="strings.upgrade_anytime || 'Upgrade anytime, but some features work best when configured during setup.'"></div>
+			<div class="small mb-3 text-body" x-text="strings.upgrade_anytime || 'Upgrade anytime, but some features work best when configured during setup.'"></div>
 
 			<template x-if="wizardConfig.checkout_url">
 				<button class="btn btn-warning text-dark fw-semibold"

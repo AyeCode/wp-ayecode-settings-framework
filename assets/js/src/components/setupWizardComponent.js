@@ -3,6 +3,59 @@
 import * as actionsSvc from '@/services/actions';
 import * as connectSvc from '@/services/connect';
 import * as themeSvc from '@/services/theme';
+import { asfToolRunBatched } from '@/services/toolRequest';
+
+// Field types that draw something but hold no value, so they are left out of what a
+// step sends to its ajax_action.
+const VALUELESS_FIELD_TYPES = ['action_button', 'link_button', 'alert'];
+
+// Attributes Alpine evaluates: x-model, x-show, :class, @click and so on.
+const BINDING_ATTRIBUTE = /^(x-|:|@)/;
+
+// A string literal, or the "settings." model the field renderers write their bindings against.
+const SETTINGS_MODEL = /'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`|(^|[^\w$.])settings\./g;
+
+/**
+ * Points one Alpine expression at the wizard's data model, leaving any text it quotes alone.
+ *
+ * @param {string} expression
+ * @returns {string}
+ */
+function rewriteExpression(expression) {
+	return expression.replace(SETTINGS_MODEL, (match, before) => (before === undefined ? match : before + 'wizardData.'));
+}
+
+/**
+ * Rewrites the bindings of every element under a node, templates included.
+ *
+ * @param {DocumentFragment|Element} root
+ */
+function rewriteBindings(root) {
+	root.querySelectorAll('*').forEach(el => {
+		Array.from(el.attributes).forEach(attr => {
+			if (BINDING_ATTRIBUTE.test(attr.name) && attr.value.indexOf('settings.') !== -1) {
+				attr.value = rewriteExpression(attr.value);
+			}
+		});
+		if (el.content) rewriteBindings(el.content);
+	});
+}
+
+/**
+ * The field renderers bind to "settings.<id>". The wizard keeps its values in wizardData,
+ * so the bindings are pointed there. Only attributes Alpine evaluates are touched: a
+ * label or description that says "settings." is text and stays as written.
+ *
+ * @param {string} html Rendered field markup.
+ * @returns {string}
+ */
+function bindToWizardData(html) {
+	if (typeof html !== 'string' || html.indexOf('settings.') === -1) return html;
+	const holder = document.createElement('template');
+	holder.innerHTML = html;
+	rewriteBindings(holder.content);
+	return holder.innerHTML;
+}
 
 /**
  * Setup Wizard Alpine.js Component
@@ -34,6 +87,7 @@ export default function setupWizardComponent(frameworkConfig) {
 		wizardConfig: {},
 		theme: 'light',
 		actionStates: {},
+		stepStates: {},
 
 		// --- LIFECYCLE ---
 		init() {
@@ -84,6 +138,11 @@ export default function setupWizardComponent(frameworkConfig) {
 			this.steps.forEach(step => {
 				step.fields?.forEach(field => actionsSvc.initActionButtonState(this, field));
 			});
+
+			// Steps that are applied on Continue keep their busy flag and error here.
+			this.steps.forEach(step => {
+				if (step.ajax_action) this.stepStates[step.id] = { isSaving: false, message: '' };
+			});
 		},
 
 		// --- ACTION SERVICE CONTRACT ---
@@ -114,21 +173,96 @@ export default function setupWizardComponent(frameworkConfig) {
 		 * this so a user cannot walk away from a batched job and leave it half finished.
 		 */
 		get isActionRunning() {
-			return actionsSvc.isAnyActionRunning(this);
+			return actionsSvc.isAnyActionRunning(this) || this.isStepSaving;
+		},
+
+		/**
+		 * True while a step is being applied by Continue.
+		 */
+		get isStepSaving() {
+			return Object.values(this.stepStates).some(st => st.isSaving);
 		},
 
 		// --- NAVIGATION METHODS ---
+
+		/**
+		 * Moves on a step. A step that declares an ajax_action is applied first, and
+		 * the wizard only moves on once that has succeeded.
+		 */
 		nextStep() {
 			if (this.isActionRunning) return;
+			if (this.currentStepIndex >= this.steps.length - 1) return;
+
+			const step = this.currentStep;
+			if (!step || !step.ajax_action) {
+				this.advanceStep();
+				return;
+			}
+
+			return this.applyStep(step).then(applied => {
+				if (applied && this.currentStep === step) this.advanceStep();
+			});
+		},
+
+		advanceStep() {
 			if (this.currentStepIndex < this.steps.length - 1) {
 				this.currentStepIndex++;
 				this.scrollToTop();
 			}
 		},
 
+		/**
+		 * The values a step sends to its ajax_action: every field of the step that holds one.
+		 *
+		 * @param {Object} step - Step configuration
+		 * @returns {Object} Field values keyed by field id
+		 */
+		getStepInput(step) {
+			const input = {};
+			(step.fields || []).forEach(field => {
+				if (!field || !field.id || VALUELESS_FIELD_TYPES.includes(field.type)) return;
+				input[field.id] = this.wizardData[field.id];
+			});
+			return input;
+		},
+
+		/**
+		 * Runs a step's ajax_action with the step's field values, through the same tool
+		 * transport the action buttons use.
+		 *
+		 * @param {Object} step - Step configuration
+		 * @returns {Promise<boolean>} True when the step was applied, or has nothing to apply
+		 */
+		async applyStep(step) {
+			if (!step || !step.ajax_action) return true;
+
+			const state = this.stepStates[step.id];
+			if (!state || state.isSaving) return false;
+
+			state.isSaving = true;
+			state.message = '';
+
+			try {
+				const result = await asfToolRunBatched(step.ajax_action, this.getStepInput(step), null, { fw: this.frameworkGlobal });
+				if (!result.success) {
+					state.message = result.data?.message || this.strings.something_went_wrong || 'Something went wrong. Please try again.';
+				}
+				return !!result.success;
+			} catch (e) {
+				state.message = this.strings.something_went_wrong || 'Something went wrong. Please try again.';
+				console.error('Step action failed:', e);
+				return false;
+			} finally {
+				state.isSaving = false;
+			}
+		},
+
 		prevStep() {
 			if (this.isActionRunning) return;
 			if (this.currentStepIndex > 0) {
+				// An error belongs to the attempt that raised it, not to the step.
+				const state = this.currentStep && this.stepStates[this.currentStep.id];
+				if (state) state.message = '';
 				this.currentStepIndex--;
 				this.scrollToTop();
 			}
@@ -206,8 +340,10 @@ export default function setupWizardComponent(frameworkConfig) {
 		async completeWizard() {
 			if (this.isActionRunning) return;
 
-			// Optionally save wizard data via AJAX here
-			// For now, just navigate to complete step
+			// The last step is applied like any other before the wizard finishes.
+			const step = this.currentStep;
+			if (step && step.ajax_action && !(await this.applyStep(step))) return;
+
 			const completeStepIndex = this.steps.findIndex(s => s.template === 'complete' || s.id === 'complete');
 			if (completeStepIndex !== -1) {
 				this.goToStep(completeStepIndex);
@@ -248,8 +384,8 @@ export default function setupWizardComponent(frameworkConfig) {
 		// --- FIELD RENDERING ---
 
 		/**
-		 * Renders a field using the framework's renderer and converts bindings
-		 * from 'settings.' to 'wizardData.'
+		 * Renders a field using the framework's renderer and converts its Alpine
+		 * bindings from 'settings.' to 'wizardData.'. Visible text is not changed.
 		 *
 		 * @param {Object} field - Field configuration
 		 * @returns {string} HTML string with correct Alpine bindings
@@ -262,13 +398,9 @@ export default function setupWizardComponent(frameworkConfig) {
 			// Use the framework's field renderer
 			if (typeof window.asfFieldRenderer !== 'undefined' && typeof window.asfFieldRenderer.renderField === 'function') {
 				try {
-					// Render with 'wizardData' as model prefix
-					let html = window.asfFieldRenderer.renderField(field, 'wizardData');
-
-					// Safety check: also replace any 'settings.' that might have slipped through
-					html = html.replace(/settings\./g, 'wizardData.');
-
-					return html;
+					// Most renderers ignore the model prefix and bind to 'settings.', so the
+					// bindings (and only the bindings) are pointed at wizardData afterwards.
+					return bindToWizardData(window.asfFieldRenderer.renderField(field, 'wizardData'));
 				} catch (error) {
 					console.error('Error rendering field:', field.type, error);
 					return `<div class="alert alert-danger">Error rendering field: ${field.type}</div>`;
