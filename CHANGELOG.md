@@ -2,6 +2,9 @@
 
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
+## [3.0.6-beta] — 2026-12-17
+- `Connect_Requirement`: a beta product registers its admin pages, post types and taxonomies, and until the site is connected with AyeCode Connect and WP Easy Updates is active, each of those screens leads to one page that says what to do next (install, activate or connect). The frontend is not touched. It does nothing for a product whose version is not a pre-release, so it can never apply to a WordPress.org build. BETA ONLY, remove after v3 leaves beta - ADDED
+
 ## [3.0.5-beta] — 2026-12-15
 - Wizard "complete" step was unreadable in dark mode: the summary rows and upsell text now use colour mode aware classes - FIXED
 - A wizard step can declare an `ajax_action`: Continue (and Complete Setup on a last field step) runs it with the step's field values through the tool action transport, shows a busy state, moves on when it succeeds and stays on the step with the error when it fails; a step without it is plain navigation as before - ADDED
