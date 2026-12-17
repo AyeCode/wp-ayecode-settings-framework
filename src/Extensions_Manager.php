@@ -36,9 +36,95 @@ class Extensions_Manager {
 		if(is_object( $product )){
 			$product = json_decode( wp_json_encode( $product ), true );
 		}
-		return !empty($product['info']['edd_slug'])
-			? sanitize_key( $product['info']['edd_slug'] )
-			: (!empty($product['info']['slug']) ? sanitize_key( $product['info']['slug']) : '');
+		// The folder the item installs into: the feed carries it in licensing.edd_slug; info.slug is the shop's own
+		// slug (location-manager for geodir_location_manager), only a fallback.
+		foreach ( [ $product['licensing']['edd_slug'] ?? '', $product['info']['edd_slug'] ?? '', $product['info']['slug'] ?? '' ] as $slug ) {
+			if ( is_string( $slug ) && '' !== $slug ) {
+				return sanitize_key( $slug );
+			}
+		}
+
+		return '';
+	}
+
+	/**
+	 * The main file of an installed plugin, found by its folder: a plugin's main file is not always named after it
+	 * (geodir_advance_search_filters/geodir-advanced-search.php).
+	 *
+	 * @param string $folder The plugin folder.
+	 *
+	 * @return string Empty when no plugin is installed in that folder.
+	 */
+	public function find_plugin_file( string $folder ): string {
+		if ( '' === $folder ) {
+			return '';
+		}
+
+		if ( ! function_exists( 'get_plugins' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+
+		$found = '';
+		foreach ( array_keys( get_plugins() ) as $file ) {
+			if ( dirname( $file ) === $folder ) {
+				if ( basename( $file ) === $folder . '.php' ) {
+					return $file;
+				}
+				$found = '' === $found ? $file : $found;
+			}
+		}
+
+		return $found;
+	}
+
+	/**
+	 * The address of the product's own site (https://wpgeodirectory.com/), from the extensions page's api_url. It is
+	 * passed with an install so whatever answers plugins_api for AyeCode items (WP Easy Updates) knows the item is
+	 * one of them.
+	 *
+	 * @return string Empty when the page has no api_url.
+	 */
+	private function get_update_url(): string {
+		$config  = method_exists( $this->framework, 'get_config_raw' ) ? $this->framework->get_config_raw() : [];
+		$api_url = isset( $config['page_config']['api_url'] ) && is_string( $config['page_config']['api_url'] ) ? $config['page_config']['api_url'] : '';
+		$parts   = $api_url ? wp_parse_url( $api_url ) : false;
+
+		$url = ! empty( $parts['scheme'] ) && ! empty( $parts['host'] ) ? $parts['scheme'] . '://' . $parts['host'] . '/' : '';
+
+		/**
+		 * Filters the product site passed with an extension install.
+		 *
+		 * @param string            $url       The product site, e.g. https://wpgeodirectory.com/.
+		 * @param Settings_Framework $framework The page.
+		 */
+		return (string) apply_filters( 'ayecode_sf_extension_update_url', $url, $this->framework );
+	}
+
+	/**
+	 * Whether an item from the feed is free.
+	 *
+	 * @param object $item_data The item.
+	 *
+	 * @return bool
+	 */
+	private function is_free_item( $item_data ): bool {
+		if ( isset( $item_data->info->source ) && 'wp.org' === $item_data->info->source ) {
+			return true;
+		}
+
+		$pricing = isset( $item_data->pricing ) ? (array) $item_data->pricing : [];
+
+		if ( isset( $item_data->info->price ) ) {
+			$pricing[] = $item_data->info->price;
+		}
+
+		foreach ( $pricing as $price ) {
+			if ( is_scalar( $price ) && (float) $price > 0 ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**
@@ -71,11 +157,11 @@ class Extensions_Manager {
 			}
 		} else {
 			// Default to plugin logic
-			$main_file = $slug . '/' . $slug . '.php';
-			if ( function_exists('is_plugin_active') && is_plugin_active( $main_file ) ) {
+			$main_file = $this->find_plugin_file( $slug );
+			if ( '' !== $main_file && is_plugin_active( $main_file ) ) {
 				return 'active';
 			}
-			if ( file_exists( WP_PLUGIN_DIR . '/' . $main_file ) ) {
+			if ( '' !== $main_file ) {
 				return 'installed';
 			}
 		}
@@ -210,7 +296,7 @@ class Extensions_Manager {
 	public function handle_install_and_activate_item() {
 		$item_data = isset( $_POST['item_data'] ) ? json_decode( wp_unslash( $_POST['item_data'] ) ) : null;
 
-		if ( ! $item_data || ! isset( $item_data->info->source ) ) {
+		if ( ! $item_data || ! isset( $item_data->info ) ) {
 			wp_send_json_error( [ 'message' => __( 'Invalid item data provided.', 'ayecode-connect' ) ] );
 		}
 
@@ -229,21 +315,22 @@ class Extensions_Manager {
 			return;
 		}
 
-		if ( $item_data->info->source === 'wp.org' ) {
-			$this->handle_install_and_activate_wp_org_item();
-		} else {
-			// If no hook intercepted it, and it's not from wp.org, then we need user guidance.
-			wp_send_json_error( [ 'guidance_needed' => true, 'message' => __( 'This is a premium extension.', 'ayecode-connect' ) ] );
-		}
+		// Every item, free or paid, installs the same way: WordPress is asked where to download it, with the item id
+		// and the product site, and whatever answers for AyeCode items (WP Easy Updates, through api.ayecode.io)
+		// decides the build and checks the licence. A refusal about the licence opens the purchase guidance.
+		$this->handle_install_and_activate_wp_org_item();
 	}
 
 	/**
-	 * Installs and then immediately activates an item from wordpress.org.
+	 * Installs and then immediately activates an item.
 	 */
 	private function handle_install_and_activate_wp_org_item() {
 		$install_result = $this->handle_install_wp_org_item( true );
 
 		if ( ! $install_result['success'] ) {
+			if ( ! empty( $install_result['guidance_needed'] ) ) {
+				wp_send_json_error( [ 'guidance_needed' => true, 'message' => $install_result['message'] ] );
+			}
 			/* translators: %s: the error. */
 			wp_send_json_error( [ 'message' => sprintf( __( 'Installation failed: %s', 'ayecode-connect' ), $install_result['message'] ) ] );
 		}
@@ -291,12 +378,31 @@ class Extensions_Manager {
 		$upgrader = $type === 'theme' ? new \Theme_Upgrader( $skin ) : new \Plugin_Upgrader( $skin );
 
 		$api_func = $type === 'theme' ? 'themes_api' : 'plugins_api';
-		$api = $api_func( 'plugin_information', [ 'slug' => $slug, 'fields' => [ 'short_description' => false, 'sections' => false ] ] );
+		$api_args = [ 'slug' => $slug, 'fields' => [ 'short_description' => false, 'sections' => false ] ];
+
+		// An item from the product's feed: say which one it is, so WP Easy Updates can answer for it.
+		$item_id    = isset( $item_data->info->id ) ? absint( $item_data->info->id ) : 0;
+		$update_url = $this->get_update_url();
+		if ( $item_id && '' !== $update_url && ! ( isset( $item_data->info->source ) && 'wp.org' === $item_data->info->source ) ) {
+			$api_args['item_id']    = $item_id;
+			$api_args['update_url'] = $update_url;
+		}
+
+		$api = $api_func( 'theme' === $type ? 'theme_information' : 'plugin_information', $api_args );
 
 		if ( is_wp_error( $api ) ) {
 			$message = $api->get_error_message();
 			if ( $return_result ) return [ 'success' => false, 'message' => $message ];
 			wp_send_json_error( [ 'message' => $message ] );
+		}
+
+		// No download: for a paid item that means no licence covers this site, which the purchase guidance explains.
+		if ( empty( $api->download_link ) ) {
+			$licence  = isset( $api->license ) && is_string( $api->license ) ? $api->license : '';
+			$guidance = ! $this->is_free_item( $item_data ) && ! in_array( $licence, [ 'valid', 'free' ], true );
+			$message  = $guidance ? __( 'This is a premium extension.', 'ayecode-connect' ) : __( 'No download is available for this item.', 'ayecode-connect' );
+			if ( $return_result ) return [ 'success' => false, 'message' => $message, 'guidance_needed' => $guidance ];
+			wp_send_json_error( [ 'message' => $message, 'guidance_needed' => $guidance ] );
 		}
 
 		$result = $upgrader->install( $api->download_link );
@@ -341,8 +447,8 @@ class Extensions_Manager {
 				if ( $return_result ) return [ 'success' => false, 'message' => $message ];
 				wp_send_json_error( [ 'message' => $message ] );
 			}
-			$main_file = $slug . '/' . $slug . '.php';
-			$result = activate_plugin( $main_file );
+			$main_file = $this->find_plugin_file( $slug );
+			$result    = '' !== $main_file ? activate_plugin( $main_file ) : new \WP_Error( 'asf_plugin_missing', __( 'The plugin could not be found after installing.', 'ayecode-connect' ) );
 		}
 
 		if ( is_wp_error( $result ) ) {
@@ -373,7 +479,10 @@ class Extensions_Manager {
 			if ( ! current_user_can( 'activate_plugins' ) ) {
 				wp_send_json_error( [ 'message' => __( 'You do not have permission to deactivate plugins.', 'ayecode-connect' ) ] );
 			}
-			$main_file = $slug . '/' . $slug . '.php';
+			$main_file = $this->find_plugin_file( $slug );
+			if ( '' === $main_file ) {
+				wp_send_json_error( [ 'message' => __( 'The plugin could not be found.', 'ayecode-connect' ) ] );
+			}
 			deactivate_plugins( $main_file );
 
 			wp_send_json_success( [ 'message' => __( 'Plugin deactivated.', 'ayecode-connect' ) ] );
