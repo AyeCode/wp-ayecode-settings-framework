@@ -2,7 +2,7 @@
 
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
-## [3.0.9-beta] — 2026-TBD
+## [3.0.9-beta] — 2026-12-18
 - `Update_Channel`: WP Easy Updates reads its update channel as v3 on any site that loads this package, so an AyeCode plugin or theme installed by a setup wizard or an extensions screen comes from api.ayecode.io as its version 3 build from the first request. On a fresh install WP Easy Updates had not yet been told the channel, so BlockStrap came from WordPress.org as version 2 - FIXED
 - `Connect_Requirement`: the screen that was blocked is remembered for the user, and the first admin screen after the site is connected sends them on to it once. A fresh install's setup wizard was otherwise never reached, as the connection ends on the AyeCode Connect screen. It gives way to AyeCode Connect's own demo import redirect - FIXED
 
