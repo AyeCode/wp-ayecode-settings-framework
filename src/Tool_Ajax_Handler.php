@@ -174,6 +174,7 @@ class Tool_Ajax_Handler {
 
 			$curated_product = [
 				'info'   => [
+					'id'              => isset( $product->info->id ) ? absint( $product->info->id ) : 0,
 					'slug'            => sanitize_key( $product->info->slug ),
 					'edd_slug'        => !empty($product->licensing->edd_slug) ? sanitize_key( $product->licensing->edd_slug ) : '',
 					'source'          => parse_url( $api_url, PHP_URL_HOST ),
@@ -185,7 +186,9 @@ class Tool_Ajax_Handler {
 					'price'           => absint ( $price ),
 					'is_new'          => absint( $is_new ),
 					'is_subscription' => absint( $is_subscription ),
-				]
+				],
+				// No v3 build of it has been released yet.
+				'coming_soon' => isset( $product->v3->available ) && ! $product->v3->available,
 			];
 
 			$curated_product['status'] =  $this->framework->get_product_status( $curated_product, $item_type );

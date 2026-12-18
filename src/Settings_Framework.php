@@ -1084,11 +1084,13 @@ abstract class Settings_Framework {
 	 * @return array
 	 */
 	public function fetch_remote_products( $category, $api_url ) {
-		$transient_key = 'ayecode_extensions_' . $this->page_slug . '_' . $category;
+		$transient_key = 'ayecode_extensions_v3_' . $this->page_slug . '_' . $category;
 		$products = get_transient( $transient_key );
 
 		if ( false === $products ) {
-			$api_args = [ 'category' => $category, 'number' => 100 ];
+			// v3=1: this framework only runs in v3 products, so the list marks what has no v3 build yet (coming
+			// soon) and leaves out themes that will not get one.
+			$api_args = [ 'category' => $category, 'number' => 100, 'v3' => 1 ];
 			$request_url = add_query_arg( $api_args, $api_url );
 
 			$response = wp_safe_remote_get( esc_url_raw( $request_url ), [ 'timeout' => 15 ] );

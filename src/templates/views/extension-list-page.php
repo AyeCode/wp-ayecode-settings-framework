@@ -133,7 +133,9 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
                             <div x-show="itemActionInProgress[item.info.slug]" class="spinner-border spinner-border-sm text-primary me-2" role="status" x-cloak>
                                 <span class="visually-hidden"><?php esc_html_e( 'Loading...', 'ayecode-connect' ); ?></span>
                             </div>
+                            <span x-show="item.coming_soon && item.status === 'not_installed'" class="badge bg-secondary-subtle text-secondary" x-cloak><?php esc_html_e( 'Coming soon', 'ayecode-connect' ); ?></span>
                             <div
+                                    x-show="!(item.coming_soon && item.status === 'not_installed')"
                                     class="form-check form-switch d-flex align-items-center mb-0 me-n3 pe-1"
                                     :class="{ 'pe-none': item.status === 'active' && item.type === 'theme' }"
 

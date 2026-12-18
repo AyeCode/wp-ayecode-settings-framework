@@ -2,6 +2,11 @@
 
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
+## [3.0.7-beta] — TBD
+- Extensions screen: 3.0.6-beta's install change is undone. Installing an add-on goes back to `ayecode_sf_pre_install_extension`, which WP Easy Updates answers, so the framework holds no store or licence details again; its folder lookup (`licensing.edd_slug`) is undone too, as the screen's items already carry the folder in `info.edd_slug` - FIXED
+- Extensions screen: an installed plugin is found by its folder, so one whose main file is not named after its folder (Advanced Search) shows as installed and can be switched on and off - FIXED
+- Extensions screen: the add-on list is asked for with `v3=1`; an item with no v3 build yet shows Coming soon in place of its switch, and themes that will not get a v3 are left out of the list by the API. Each item carries its id (`info.id`) for the install hook - ADDED
+
 ## [3.0.6-beta] — 2026-12-18
 - `Connect_Requirement`: a beta product registers its admin pages, post types and taxonomies, and until the site is connected with AyeCode Connect and WP Easy Updates is active, each of those screens leads to one page that says what to do next (install, activate or connect). The frontend is not touched. It does nothing for a product whose version is not a pre-release, so it can never apply to a WordPress.org build. BETA ONLY, remove after v3 leaves beta - ADDED
 - Extensions screen: installed add-ons showed as not installed, because the folder was looked for in `info.edd_slug` while the feed has it in `licensing.edd_slug`; installed plugins are now found by their folder, so a main file not named after its folder (Advanced Search) is found too, for status, activate and deactivate - FIXED
