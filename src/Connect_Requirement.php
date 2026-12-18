@@ -53,6 +53,11 @@ class Connect_Requirement {
 	const INSTALL_ACTION = 'ayecode_connect_requirement_install';
 
 	/**
+	 * The start of the name a blocked screen's address is kept under, per user, until the site is connected.
+	 */
+	const RETURN_KEY = 'ayecode_connect_requirement_return_';
+
+	/**
 	 * Registered products: key => args.
 	 *
 	 * @var array
@@ -104,6 +109,7 @@ class Connect_Requirement {
 			self::$hooked = true;
 			add_action( 'admin_menu', [ self::class, 'add_page' ] );
 			add_action( 'current_screen', [ self::class, 'maybe_redirect' ] );
+			add_action( 'admin_init', [ self::class, 'maybe_resume' ] );
 			add_filter( 'aui_screen_ids', [ self::class, 'add_aui_screen' ] );
 			add_action( 'admin_post_' . self::INSTALL_ACTION, [ self::class, 'handle_install' ] );
 		}
@@ -212,8 +218,83 @@ class Connect_Requirement {
 			return;
 		}
 
+		self::remember_return();
+
 		wp_safe_redirect( add_query_arg( [ 'page' => self::PAGE, 'product' => $product ], admin_url( 'admin.php' ) ) );
 		exit;
+	}
+
+	/**
+	 * Keep the address of the screen that was blocked, so connecting leads back to it.
+	 *
+	 * A product's first screen is often one it sends a new install to once (a setup wizard), and the connection
+	 * ends on the AyeCode Connect screen, so without this the screen asked for is never seen. Only a GET is kept:
+	 * a blocked form submission must not be sent again.
+	 */
+	private static function remember_return() {
+		if ( ! isset( $_SERVER['REQUEST_METHOD'], $_SERVER['REQUEST_URI'], $_SERVER['HTTP_HOST'] ) || 'GET' !== $_SERVER['REQUEST_METHOD'] ) {
+			return;
+		}
+
+		$url = self::admin_return_url( 'http://' . sanitize_text_field( wp_unslash( $_SERVER['HTTP_HOST'] ) ) . esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) );
+
+		if ( '' !== $url ) {
+			set_transient( self::RETURN_KEY . get_current_user_id(), $url, DAY_IN_SECONDS );
+		}
+	}
+
+	/**
+	 * A URL on this site's admin, in the scheme the admin is served in, or empty for any other URL.
+	 *
+	 * @param string $url The URL.
+	 * @return string
+	 */
+	private static function admin_return_url( string $url ): string {
+		$scheme = is_ssl() ? 'https' : 'http';
+		$url    = set_url_scheme( $url, $scheme );
+
+		return 0 === strpos( $url, set_url_scheme( admin_url(), $scheme ) ) ? $url : '';
+	}
+
+	/**
+	 * Once the site is connected, send the user who was stopped on to the screen they asked for, once.
+	 *
+	 * It runs on the first admin screen after the requirement is met, which is usually the AyeCode Connect screen
+	 * the connection ends on.
+	 */
+	public static function maybe_resume() {
+		if (
+			wp_doing_ajax()
+			|| wp_doing_cron()
+			|| ( defined( 'REST_REQUEST' ) && REST_REQUEST )
+			|| ( defined( 'WP_CLI' ) && WP_CLI )
+			|| ! isset( $_SERVER['REQUEST_METHOD'] )
+			|| 'GET' !== $_SERVER['REQUEST_METHOD']
+			|| ( isset( $GLOBALS['pagenow'] ) && 'admin-post.php' === $GLOBALS['pagenow'] )
+		) {
+			return;
+		}
+
+		$key = self::RETURN_KEY . get_current_user_id();
+		$url = (string) get_transient( $key );
+
+		if ( '' === $url || ! self::is_met() ) {
+			return;
+		}
+
+		delete_transient( $key );
+
+		// Someone who connected to import a demo is on the way to the importer, which they asked for after this.
+		if ( get_transient( 'ac-demo-import' ) ) {
+			return;
+		}
+
+		$url = self::admin_return_url( $url );
+
+		if ( '' !== $url ) {
+			wp_safe_redirect( $url );
+			exit;
+		}
 	}
 
 	/**

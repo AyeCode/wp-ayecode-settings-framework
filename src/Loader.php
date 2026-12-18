@@ -23,5 +23,8 @@ class Loader {
 		// A dashboard's dismiss buttons post here. Registered by the package, not by a
 		// page: the pages themselves are only built in the admin.
 		add_action( 'rest_api_init', [ Dashboard::class, 'register_routes' ] );
+
+		// A site with a version 3 product is on the version 3 update channel, whatever WP Easy Updates has on record.
+		Update_Channel::register();
 	}
 }
