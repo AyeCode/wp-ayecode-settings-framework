@@ -2,6 +2,11 @@
 
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
+## [3.0.8-beta] — TBD
+- `Connect_Requirement`: the Install button puts the version 3 build of AyeCode Connect on the site from api.ayecode.io (`/v1/download/ayecode-connect`, no login needed), activates it and opens its screen. It used to open the WordPress installer, which fetched Connect 2 from WordPress.org, and Connect 2 cannot run beside a version 3 product. A failed install is explained on the page, with a link to download the zip by hand - FIXED
+- `Connect_Requirement`: a site with AyeCode Connect below version 3 is asked to update it (the same install, over the older copy) before it can go on, and the requirement is only met with Connect 3 - ADDED
+- The "Connect site" action of the extensions screen and the setup wizard installs Connect 3 the same way while a beta product is on the site - FIXED
+
 ## [3.0.7-beta] — 2026-12-18
 - Extensions screen: 3.0.6-beta's install change is undone. Installing an add-on goes back to `ayecode_sf_pre_install_extension`, which WP Easy Updates answers, so the framework holds no store or licence details again; its folder lookup (`licensing.edd_slug`) is undone too, as the screen's items already carry the folder in `info.edd_slug` - FIXED
 - Extensions screen: an installed plugin is found by its folder, so one whose main file is not named after its folder (Advanced Search) shows as installed and can be switched on and off - FIXED

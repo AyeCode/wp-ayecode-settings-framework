@@ -154,6 +154,19 @@ class Extensions_Manager {
 		$plugin_slug = 'ayecode-connect';
 		$plugin_main_file = 'ayecode-connect/ayecode-connect.php';
 
+		// A beta product is on the site: it needs AyeCode Connect 3, which comes from AyeCode until it is on
+		// WordPress.org. Connect 2 cannot run beside a version 3 product, so an older copy is replaced first.
+		$all_plugins = get_plugins();
+		$beta        = ! empty( Connect_Requirement::products() );
+		$needs_v3    = $beta && ( ! isset( $all_plugins[ $plugin_main_file ] ) || version_compare( (string) $all_plugins[ $plugin_main_file ]['Version'], '3.0.0-dev', '<' ) );
+
+		if ( $needs_v3 ) {
+			$result = Connect_Requirement::install_connect();
+			if ( is_wp_error( $result ) ) {
+				wp_send_json_error( [ 'message' => $result->get_error_message() ] );
+			}
+		}
+
 		// Check if the site is already connected
 		if ( class_exists( 'AyeCode_Connect_Settings' ) ) {
 			$settings = \AyeCode_Connect_Settings::instance();

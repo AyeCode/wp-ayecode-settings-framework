@@ -38,6 +38,21 @@ class Connect_Requirement {
 	const CONNECT_SLUG = 'ayecode-connect';
 
 	/**
+	 * Where the version 3 build of AyeCode Connect comes from during the beta.
+	 *
+	 * WordPress.org still has Connect 2, which carries the version 2 packages and
+	 * cannot run beside a version 3 product, so the WordPress installer is the
+	 * wrong source until Connect 3 is released there. This address needs no
+	 * login: Connect is free, and it is what gives a site its login.
+	 */
+	const CONNECT_V3_URL = 'https://api.ayecode.io/v1/download/ayecode-connect';
+
+	/**
+	 * The admin-post action behind the install and update button.
+	 */
+	const INSTALL_ACTION = 'ayecode_connect_requirement_install';
+
+	/**
 	 * Registered products: key => args.
 	 *
 	 * @var array
@@ -90,6 +105,7 @@ class Connect_Requirement {
 			add_action( 'admin_menu', [ self::class, 'add_page' ] );
 			add_action( 'current_screen', [ self::class, 'maybe_redirect' ] );
 			add_filter( 'aui_screen_ids', [ self::class, 'add_aui_screen' ] );
+			add_action( 'admin_post_' . self::INSTALL_ACTION, [ self::class, 'handle_install' ] );
 		}
 
 		return true;
@@ -106,7 +122,7 @@ class Connect_Requirement {
 	}
 
 	/**
-	 * Whether the site has what the beta needs: Connect active and connected,
+	 * Whether the site has what the beta needs: Connect 3 active and connected,
 	 * and WP Easy Updates active to take the updates.
 	 *
 	 * @return bool
@@ -118,9 +134,9 @@ class Connect_Requirement {
 		 * For development sites, which build the products from source and take
 		 * no updates. A site that turns it off gets no beta updates either.
 		 *
-		 * @param bool $met Whether Connect is connected and WP Easy Updates is active.
+		 * @param bool $met Whether Connect 3 is connected and WP Easy Updates is active.
 		 */
-		return (bool) apply_filters( 'ayecode_connect_requirement_met', self::is_connected() && self::updater_active() );
+		return (bool) apply_filters( 'ayecode_connect_requirement_met', self::is_connected() && self::connect_is_v3() && self::updater_active() );
 	}
 
 	/**
@@ -130,6 +146,25 @@ class Connect_Requirement {
 	 */
 	public static function is_connected(): bool {
 		return function_exists( 'ayecode_connect_has_site_token' ) && ayecode_connect_has_site_token();
+	}
+
+	/**
+	 * Whether the active AyeCode Connect is version 3.
+	 *
+	 * @return bool
+	 */
+	public static function connect_is_v3(): bool {
+		return defined( 'AYECODE_CONNECT_VERSION' ) && self::is_v3( (string) AYECODE_CONNECT_VERSION );
+	}
+
+	/**
+	 * Whether a version of AyeCode Connect is version 3 or later, pre-releases included.
+	 *
+	 * @param string $version The version.
+	 * @return bool
+	 */
+	private static function is_v3( string $version ): bool {
+		return version_compare( $version, '3.0.0-dev', '>=' );
 	}
 
 	/**
@@ -258,21 +293,23 @@ class Connect_Requirement {
 			require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		}
 
-		$connect_file = '';
-
-		foreach ( array_keys( get_plugins() ) as $file ) {
-			if ( self::CONNECT_SLUG === dirname( $file ) ) {
-				$connect_file = $file;
-				break;
-			}
-		}
+		list( $connect_file, $connect_version ) = self::installed_connect();
 
 		if ( '' === $connect_file ) {
 			return [
 				'step'   => 'install',
 				'text'   => __( 'Install AyeCode Connect, then connect this site to your AyeCode account.', 'ayecode-connect' ),
-				'url'    => current_user_can( 'install_plugins' ) ? wp_nonce_url( self_admin_url( 'update.php?action=install-plugin&plugin=' . self::CONNECT_SLUG ), 'install-plugin_' . self::CONNECT_SLUG ) : '',
+				'url'    => self::install_url(),
 				'button' => __( 'Install AyeCode Connect', 'ayecode-connect' ),
+			];
+		}
+
+		if ( ! self::is_v3( $connect_version ) ) {
+			return [
+				'step'   => 'update',
+				'text'   => __( 'This site has an older AyeCode Connect, which cannot run with this beta. Update it to version 3, then connect this site to your AyeCode account.', 'ayecode-connect' ),
+				'url'    => self::install_url(),
+				'button' => __( 'Update AyeCode Connect', 'ayecode-connect' ),
 			];
 		}
 
@@ -303,6 +340,133 @@ class Connect_Requirement {
 	}
 
 	/**
+	 * The installed AyeCode Connect: its plugin file and version, both empty when it is not installed.
+	 *
+	 * @return string[] File, then version.
+	 */
+	private static function installed_connect(): array {
+		if ( ! function_exists( 'get_plugins' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+
+		foreach ( get_plugins() as $file => $plugin ) {
+			if ( self::CONNECT_SLUG === dirname( $file ) ) {
+				return [ (string) $file, isset( $plugin['Version'] ) ? (string) $plugin['Version'] : '' ];
+			}
+		}
+
+		return [ '', '' ];
+	}
+
+	/**
+	 * The address the install and update button leads to, empty for a user who may not install plugins.
+	 *
+	 * @return string
+	 */
+	private static function install_url(): string {
+		if ( ! current_user_can( 'install_plugins' ) ) {
+			return '';
+		}
+
+		return wp_nonce_url( admin_url( 'admin-post.php?action=' . self::INSTALL_ACTION ), self::INSTALL_ACTION );
+	}
+
+	/**
+	 * The name the last failed install is kept under, for the user who tried it.
+	 *
+	 * @return string
+	 */
+	private static function error_key(): string {
+		return 'ayecode_connect_requirement_error_' . get_current_user_id();
+	}
+
+	/**
+	 * The install and update button: put the version 3 build of AyeCode Connect on the site, activate it and
+	 * open its screen. A failure leads back to the page, which says what went wrong.
+	 */
+	public static function handle_install() {
+		if ( ! current_user_can( 'install_plugins' ) || ! current_user_can( 'activate_plugins' ) ) {
+			wp_die( esc_html__( 'You do not have permission to install plugins on this site.', 'ayecode-connect' ), '', [ 'response' => 403 ] );
+		}
+
+		check_admin_referer( self::INSTALL_ACTION );
+
+		$result = self::install_connect();
+
+		if ( ! is_wp_error( $result ) ) {
+			list( $connect_file ) = self::installed_connect();
+
+			if ( ! is_plugin_active( $connect_file ) ) {
+				$result = activate_plugin( $connect_file );
+			}
+		}
+
+		if ( is_wp_error( $result ) ) {
+			// WordPress keeps the reason for a failed download ("Bad Gateway") in the error's data. Other errors
+			// keep a list of every file there, which is no use on the page.
+			$message = $result->get_error_message();
+			$reason  = $result->get_error_data();
+
+			if ( is_string( $reason ) && '' !== $reason && strlen( $reason ) <= 150 ) {
+				$message .= ' ' . $reason;
+			}
+
+			set_transient( self::error_key(), $message, 5 * MINUTE_IN_SECONDS );
+			wp_safe_redirect( add_query_arg( [ 'page' => self::PAGE ], admin_url( 'admin.php' ) ) );
+			exit;
+		}
+
+		delete_transient( self::error_key() );
+		wp_safe_redirect( admin_url( 'admin.php?page=' . self::CONNECT_SLUG ) );
+		exit;
+	}
+
+	/**
+	 * Install the version 3 build of AyeCode Connect from AyeCode, over an older copy when there is one.
+	 *
+	 * It does not activate the plugin. The caller checks the user's capabilities and the nonce.
+	 *
+	 * @return true|\WP_Error
+	 */
+	public static function install_connect() {
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+
+		/**
+		 * Filters where the version 3 build of AyeCode Connect is downloaded from.
+		 *
+		 * @param string $url The address of the zip.
+		 */
+		$url      = (string) apply_filters( 'ayecode_connect_requirement_download_url', self::CONNECT_V3_URL );
+		$skin     = new \WP_Ajax_Upgrader_Skin();
+		$upgrader = new \Plugin_Upgrader( $skin );
+		$result   = $upgrader->install( $url, [ 'overwrite_package' => true ] );
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		if ( is_wp_error( $skin->result ) ) {
+			return $skin->result;
+		}
+
+		if ( $skin->get_errors()->has_errors() ) {
+			return $skin->get_errors();
+		}
+
+		wp_clean_plugins_cache();
+
+		list( $connect_file, $connect_version ) = self::installed_connect();
+
+		if ( ! $result || '' === $connect_file || ! self::is_v3( $connect_version ) ) {
+			return new \WP_Error( 'ayecode_connect_requirement_install', __( 'AyeCode Connect could not be installed. WordPress may not be able to write to the plugins folder.', 'ayecode-connect' ) );
+		}
+
+		return true;
+	}
+
+	/**
 	 * The page.
 	 */
 	public static function render() {
@@ -311,6 +475,10 @@ class Connect_Requirement {
 		$args = isset( self::$products[ $key ] ) ? self::$products[ $key ] : reset( self::$products );
 		$name = $args ? (string) $args['name'] : __( 'This plugin', 'ayecode-connect' );
 		$next = self::next_step();
+
+		// A failed install, shown while the step it belongs to is still the next one.
+		$error = in_array( $next['step'], [ 'install', 'update' ], true ) ? (string) get_transient( self::error_key() ) : '';
+		delete_transient( self::error_key() );
 		?>
 		<div class="wrap bsui">
 			<div class="row">
@@ -329,6 +497,15 @@ class Connect_Requirement {
 							echo esc_html( sprintf( __( 'This is a beta of %s. Beta versions and their fixes come only from AyeCode, to sites connected with AyeCode Connect, so its screens stay closed until this site is connected. Your site keeps working for visitors in the meantime.', 'ayecode-connect' ), $name ) );
 							?>
 						</p>
+						<?php if ( '' !== $error ) : ?>
+							<div class="alert alert-danger mb-3" role="alert">
+								<p class="mb-2"><?php echo esc_html( $error ); ?></p>
+								<p class="mb-0">
+									<?php esc_html_e( 'You can also install it by hand: download the zip, then upload it under Plugins > Add Plugin > Upload Plugin.', 'ayecode-connect' ); ?>
+									<a class="alert-link" href="<?php echo esc_url( self::CONNECT_V3_URL ); ?>"><?php esc_html_e( 'Download AyeCode Connect', 'ayecode-connect' ); ?></a>
+								</p>
+							</div>
+						<?php endif; ?>
 						<p class="mb-4"><?php echo esc_html( $next['text'] ); ?></p>
 						<?php if ( '' !== $next['url'] ) : ?>
 							<a class="btn btn-primary" href="<?php echo esc_url( $next['url'] ); ?>"><?php echo esc_html( $next['button'] ); ?></a>
