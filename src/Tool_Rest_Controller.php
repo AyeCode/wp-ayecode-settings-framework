@@ -114,7 +114,7 @@ final class Tool_Rest_Controller {
 					'all'    => [
 						'type'        => 'boolean',
 						'default'     => false,
-						'description' => __( 'Run every step in one request, within the time budget.', 'ayecode-connect' ),
+						'description' => __( 'Run as many steps as one request can. It stops early when time runs out or a step activated a plugin or theme; then complete is false, and the run continues from next_step with the same run_id.', 'ayecode-connect' ),
 					],
 				],
 			],
@@ -228,7 +228,7 @@ final class Tool_Rest_Controller {
 		$all    = rest_sanitize_boolean( $request->get_param( 'all' ) );
 
 		if ( $all ) {
-			$result = Tool_Runner::run_all( $this->product, $id, $args, null, 20, 'rest' );
+			$result = Tool_Runner::run_all( $this->product, $id, $args, null, 20, 'rest', $step, $run_id );
 		} else {
 			$result = Tool_Runner::run( $this->product, $id, $args, $step, $run_id, 'rest' );
 		}
@@ -248,6 +248,10 @@ final class Tool_Rest_Controller {
 		}
 
 		$payload['id'] = $id;
+
+		// One field to loop on, whether one step was asked for or all of them: while
+		// it is false, POST again with next_step as step and the same run_id.
+		$payload['complete'] = $result->is_complete();
 
 		return rest_ensure_response( $payload );
 	}

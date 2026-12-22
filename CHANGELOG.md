@@ -2,6 +2,14 @@
 
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
+## [3.0.10-beta] - TBD
+- `Setup_Builder`: a `designs` key shows ready made designs below the ideas, re-ranked by their keywords as the description is typed, an earlier keyword weighing more; picking one opens a confirm panel with its preview, what it sets up and the place, and builds it through the generate tool with no planning wait - ADDED
+- `Connect_Requirement`: the "needs this site connected" page shows no other plugins' admin notices, the way the setup wizard already does. BlockStrap's "Start from a design kit?" notice sat on top of it on a fresh install - FIXED
+- Tools over REST with `all: true`: `blueprint_apply` ran the step after activating BlockStrap Blocks or switching theme in the same request, before that code was loaded, so the design was not applied. A step can now ask for a fresh request (`Tool_Result::require_fresh_request()`), and `Tool_Runner::run_all()` stops there outside WP-CLI - FIXED
+- `Tool_Runner::run_all()` takes a step and run id to continue from, so `POST /tools/{id}/run` with `all: true`, `step` and `run_id` resumes a partial run instead of starting a new one - FIXED
+- `POST /tools/{id}/run` answers with `complete`; while it is false, send `next_step` as `step` with the same `run_id` - ADDED
+- `Blueprint_Rest_Controller`: a product with blueprints and a REST namespace gets `GET /blueprint/schema`, `POST /blueprint/apply` and `POST /blueprint/undo`, one route per operation with a typed schema, for the abilities bridge and any other caller - ADDED
+
 ## [3.0.9-beta] — 2026-12-18
 - `Update_Channel`: WP Easy Updates reads its update channel as v3 on any site that loads this package, so an AyeCode plugin or theme installed by a setup wizard or an extensions screen comes from api.ayecode.io as its version 3 build from the first request. On a fresh install WP Easy Updates had not yet been told the channel, so BlockStrap came from WordPress.org as version 2 - FIXED
 - `Connect_Requirement`: the screen that was blocked is remembered for the user, and the first admin screen after the site is connected sends them on to it once. A fresh install's setup wizard was otherwise never reached, as the connection ends on the AyeCode Connect screen. It gives way to AyeCode Connect's own demo import redirect - FIXED

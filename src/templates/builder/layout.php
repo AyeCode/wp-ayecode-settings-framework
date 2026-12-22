@@ -3,7 +3,8 @@
  * Setup Builder Layout
  *
  * One screen: a question, one input, a few ideas, an optional design choice and one
- * button. Pressing it builds, on the same page, and then leaves for the result.
+ * button, with ready made designs below when the product offers them. Pressing the
+ * button, or building a design, builds on the same page and then leaves for the result.
  *
  * In this template $this is the Setup_Builder instance.
  *
@@ -33,10 +34,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 		?>
 
 		<main class="flex-fill overflow-auto d-flex p-3 pb-5">
-			<div class="m-auto w-100" style="max-width: 44rem;">
+			<!-- Wider while the designs are on screen; the question keeps its own width -->
+			<div class="m-auto w-100" :style="view === 'ask' && hasDesigns ? 'max-width: 72rem;' : 'max-width: 44rem;'">
 
 				<!-- Ask -->
 				<div x-show="view === 'ask'">
+				<div class="mx-auto" style="max-width: 44rem;">
 					<h1 class="display-5 text-center fw-bold mb-4" x-text="cfg.heading"></h1>
 
 					<!-- The flex row sits inside the alert: d-flex on the alert itself would beat x-show -->
@@ -88,6 +91,43 @@ if ( ! defined( 'ABSPATH' ) ) {
 						</label>
 					</template>
 
+				</div>
+
+				<!-- Ready made designs: typing re-ranks them, the ones that fit first -->
+				<section class="mt-5" aria-labelledby="asf-builder-designs-heading" x-show="hasDesigns">
+					<div class="d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3">
+						<div>
+							<h2 id="asf-builder-designs-heading" class="h5 fw-bold mb-1" x-text="cfg.designs.heading"></h2>
+							<p class="small text-body-secondary mb-0" x-show="cfg.designs.text" x-text="cfg.designs.text"></p>
+						</div>
+						<button type="button" class="btn btn-link fw-semibold text-decoration-none p-0" x-show="hasMoreDesigns"
+						        @click="showAllDesigns = !showAllDesigns" x-text="showAllDesigns ? strings.show_fewer : seeAllLabel"></button>
+					</div>
+					<p class="small text-body-secondary" x-show="noDesignMatch" x-text="strings.no_design_match"></p>
+					<div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-3">
+						<template x-for="item in visibleDesigns" :key="item.id">
+							<div class="col">
+								<button type="button" class="card h-100 w-100 text-start p-0 overflow-hidden shadow-sm bg-body text-body"
+								        :class="item.matched ? 'border-warning border-2' : ''" :disabled="busy" @click="pickDesign(item)">
+									<span class="d-block position-relative w-100 border-bottom">
+										<span class="d-block ratio ratio-4x3 bg-body-tertiary">
+											<img :src="item.image" alt="" loading="lazy" class="object-fit-cover" style="object-position: top;">
+										</span>
+										<span class="badge rounded-pill text-bg-warning text-white position-absolute top-0 start-0 m-2" x-show="item.matched" x-text="strings.design_matches"></span>
+									</span>
+									<span class="card-body d-flex flex-column gap-1 p-3">
+										<span class="fw-semibold" x-text="item.title"></span>
+										<span class="small text-body-secondary" x-show="item.description" x-text="item.description"></span>
+										<span class="small text-body-secondary mt-auto pt-1" x-show="item.meta" x-text="item.meta"></span>
+									</span>
+								</button>
+							</div>
+						</template>
+					</div>
+				</section>
+
+				<!-- Below the designs, so they sit right under the ideas -->
+				<div class="mx-auto mt-4" style="max-width: 44rem;">
 					<p class="text-center small text-body-secondary mt-3 mb-0" x-show="cfg.can_undo" x-text="strings.replaces_setup"></p>
 
 					<p class="text-center small text-body-secondary mt-3 mb-0" x-show="canConnect && !needsConnect">
@@ -106,6 +146,60 @@ if ( ! defined( 'ABSPATH' ) ) {
 						        x-text="busy ? strings.undoing : strings.undo_setup"></button>
 					</p>
 				</div>
+				</div>
+
+				<!-- Confirm a ready made design. A template, not x-show: d-block would beat it -->
+				<template x-if="picked">
+					<div>
+						<div class="modal-backdrop fade show"></div>
+						<div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="asf-builder-design-title"
+						     @click.self="closeDesign()" @keydown.escape.window="closeDesign()">
+							<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
+								<div class="modal-content border-0 rounded-4 overflow-hidden">
+									<div class="row g-0">
+										<div class="col-md-6 bg-body-tertiary p-4 d-flex flex-column gap-3">
+											<div class="ratio ratio-4x3 rounded-3 overflow-hidden border bg-body">
+												<img :src="picked.image" alt="" class="object-fit-cover" style="object-position: top;">
+											</div>
+											<a class="btn btn-outline-secondary fw-semibold" target="_blank" rel="noopener" :href="picked.preview_url" x-show="picked.preview_url">
+												<span x-text="strings.live_preview"></span>
+												<i class="fa-solid fa-arrow-up-right-from-square ms-1" aria-hidden="true"></i>
+											</a>
+										</div>
+										<div class="col-md-6 p-4 d-flex flex-column gap-3">
+											<h2 id="asf-builder-design-title" class="h3 fw-bold mb-0" x-text="picked.title"></h2>
+											<p class="text-body-secondary mb-0" x-show="picked.description" x-text="picked.description"></p>
+											<div x-show="picked.includes.length">
+												<h3 class="small fw-bold text-uppercase text-body-secondary mb-2" x-text="strings.what_it_sets_up"></h3>
+												<ul class="list-unstyled d-flex flex-column gap-2 mb-0">
+													<template x-for="line in picked.includes" :key="line">
+														<li class="d-flex gap-2">
+															<i class="fa-solid fa-check text-success mt-1" aria-hidden="true"></i>
+															<span x-text="line"></span>
+														</li>
+													</template>
+												</ul>
+											</div>
+											<div x-show="cfg.designs.place_label">
+												<label for="asf-builder-design-place" class="form-label small fw-semibold" x-text="cfg.designs.place_label"></label>
+												<input type="text" id="asf-builder-design-place" class="form-control" maxlength="120" x-model="place">
+											</div>
+											<p class="small text-body-secondary mb-0" x-show="cfg.designs.note" x-text="cfg.designs.note"></p>
+											<p class="small text-body-secondary mb-0" x-show="cfg.can_undo" x-text="strings.replaces_setup"></p>
+											<div class="d-flex align-items-center gap-2 mt-auto pt-2">
+												<button type="button" class="btn btn-warning text-white fw-semibold flex-fill py-2 animate-slide-end" x-ref="designBuild" :disabled="busy" @click="buildDesign()">
+													<span x-text="strings.build_design"></span>
+													<i class="fa-solid fa-arrow-right ms-2 animate-target" aria-hidden="true"></i>
+												</button>
+												<button type="button" class="btn btn-link text-body-secondary" @click="closeDesign()" x-text="strings.design_cancel"></button>
+											</div>
+										</div>
+									</div>
+								</div>
+							</div>
+						</div>
+					</div>
+				</template>
 
 				<!-- Offer: the description asks for an add-on this site cannot use yet. The plan is still being written behind it. -->
 				<div x-show="view === 'offer'" class="bg-body rounded-4 shadow p-4 p-md-5 mx-auto" style="max-width: 35rem;">

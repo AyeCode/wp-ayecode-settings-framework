@@ -122,19 +122,22 @@ final class Tool_Runner {
 	/**
 	 * Drives a batched tool to completion, or as far as the time budget allows.
 	 *
+	 * Outside WP-CLI it also stops at a step that needs a fresh request. Either way
+	 * the partial result carries next_step and run_id to continue from.
+	 *
 	 * @param string        $product      The product key.
 	 * @param string        $id           The tool action id.
 	 * @param array         $input        Raw arguments.
 	 * @param callable|null $on_step      Called with each Tool_Result as it arrives.
 	 * @param int           $time_budget  Seconds to keep looping for, 0 for no limit.
 	 * @param string        $context      ui|rest|cli.
+	 * @param int           $step         The step to start from, zero starts a new run.
+	 * @param string        $run_id       The run to continue, with a step above zero.
 	 *
 	 * @return Tool_Result|\WP_Error
 	 */
-	public static function run_all( string $product, string $id, array $input = [], ?callable $on_step = null, int $time_budget = 20, string $context = 'cli' ) {
+	public static function run_all( string $product, string $id, array $input = [], ?callable $on_step = null, int $time_budget = 20, string $context = 'cli', int $step = 0, string $run_id = '' ) {
 		$started = microtime( true );
-		$step    = 0;
-		$run_id  = '';
 
 		while ( true ) {
 			$result = self::run( $product, $id, $input, $step, $run_id, $context );
@@ -150,6 +153,13 @@ final class Tool_Runner {
 			}
 
 			if ( $result->is_complete() ) {
+				return $result;
+			}
+
+			// Code activated by that step is not loaded in this request, so the
+			// caller sends the next step in a new one. WP-CLI has only the one
+			// process, and its runs expect the code to be active before they start.
+			if ( 'cli' !== $context && $result->needs_fresh_request() ) {
 				return $result;
 			}
 

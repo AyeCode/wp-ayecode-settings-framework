@@ -64,6 +64,9 @@ final class Blueprint_Registry {
 		Tool_Registry::register( $product, 'blueprint_apply', Blueprint_Apply_Tool::class );
 		Tool_Registry::register( $product, 'blueprint_undo', Blueprint_Undo_Tool::class );
 
+		// The same operations as routes of their own, each with a real schema.
+		Blueprint_Rest_Controller::hook( $product );
+
 		// A dev tool. The sites blueprints are made on (a demo server, CI, a dev
 		// site) define the constant; a customer's site never has the tool.
 		if ( defined( 'AYECODE_BLUEPRINT_EXPORT' ) && AYECODE_BLUEPRINT_EXPORT ) {

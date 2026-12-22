@@ -4,6 +4,66 @@ import { asfToolRequest, asfToolRunBatched } from '@/services/toolRequest';
 import * as connectSvc from '@/services/connect';
 import * as themeSvc from '@/services/theme';
 
+/** Designs on screen before "See all". */
+const DESIGNS_SHOWN = 4;
+
+/** Words in a description that say nothing about which design fits. */
+const DESIGN_STOP_WORDS = ['and', 'the', 'for', 'with', 'our', 'your', 'all', 'best', 'find', 'local', 'list', 'listing', 'site', 'website', 'directory', 'guide', 'place'];
+
+/**
+ * A word as designs are matched on it: lowercase, singular. "Cafes" and "cafe",
+ * "properties" and "property" are the same word here.
+ *
+ * @param {string} word A lowercase word.
+ * @returns {string}
+ */
+function designStem(word) {
+	if (word.length > 4 && word.endsWith('ies')) return word.slice(0, -3) + 'y';
+	if (word.length > 3 && word.endsWith('s') && !word.endsWith('ss')) return word.slice(0, -1);
+
+	return word;
+}
+
+/**
+ * How much a design's word counts, by where it first appears in the design's
+ * keywords, most important first. The first word counts 2, and the weight eases
+ * towards 1 down the list, so two matched words always beat one and a tie goes
+ * to the design that leads with the word.
+ *
+ * @param {number} place The word's place, from 0.
+ * @returns {number}
+ */
+function designWeight(place) {
+	return 1 + 1 / (1 + place / 5);
+}
+
+/**
+ * Each word of a design's keywords and title with its weight. A word counts
+ * where it first appears.
+ *
+ * @param {Object} item A design.
+ * @returns {Map<string, number>}
+ */
+function designWeights(item) {
+	const weights = new Map();
+
+	designWords(item.keywords + ' ' + item.title).forEach((word) => {
+		if (!weights.has(word)) weights.set(word, designWeight(weights.size));
+	});
+
+	return weights;
+}
+
+/**
+ * The words of a text, stemmed, without the short ones.
+ *
+ * @param {string} text Any text.
+ * @returns {string[]}
+ */
+function designWords(text) {
+	return String(text || '').toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2).map(designStem);
+}
+
 /**
  * Setup Builder Alpine.js Component
  *
@@ -28,11 +88,16 @@ export default function setupBuilderComponent(frameworkConfig) {
 	// A description typed before leaving to connect the site, so it is there on return.
 	const draftKey = 'asf_builder_draft_' + (fw.page_slug || '');
 
+	// Each design's words and their weights, for matching what is typed. Kept out of
+	// the component's state: Alpine wraps what it holds, and a wrapped Map cannot be asked.
+	const designs = (builder.designs && Array.isArray(builder.designs.items)) ? builder.designs.items : [];
+	const designWeightsById = new Map(designs.map((item) => [item.id, designWeights(item)]));
+
 	return {
 		// --- STATE ---
 		cfg: {
 			heading: '', placeholder: '', hint: '', button: '', max_length: 500, ideas: [], place: '', privacy_note: '',
-			design: {}, tools: {}, done_url: '', exit_url: '', can_undo: false, connect: {}, planning: {},
+			design: {}, designs: { items: [] }, tools: {}, done_url: '', exit_url: '', can_undo: false, connect: {}, planning: {},
 			...builder,
 		},
 		strings: fw.strings || {},
@@ -60,6 +125,11 @@ export default function setupBuilderComponent(frameworkConfig) {
 		detail: '',
 		// 'planning', then 'building'.
 		stage: 'planning',
+		// The ready made design in the confirm panel, or null.
+		picked: null,
+		showAllDesigns: false,
+		// True while a ready made design is built: there is no plan to wait for.
+		fromDesign: false,
 		// True once the generate tool has said how far the plan has got.
 		planReported: false,
 		finished: false,
@@ -274,9 +344,89 @@ export default function setupBuilderComponent(frameworkConfig) {
 			});
 		},
 
+		// --- READY MADE DESIGNS ---
+		get hasDesigns() {
+			return designs.length > 0;
+		},
+
+		/** What the description asks for, without the place: "Dog-friendly cafes in Galway" gives dog, friendly, cafe. */
+		get askedWords() {
+			const text = (this.description || '').replace(/\b(?:in|near|around)\s+[^.;:!?]*$/i, '');
+
+			return designWords(text).filter((word) => !DESIGN_STOP_WORDS.includes(word));
+		},
+
+		/** Every design, the best fit for the description first, otherwise in the product's order. */
+		get rankedDesigns() {
+			const asked = this.askedWords;
+
+			return designs
+				.map((item, index) => {
+					const weights = designWeightsById.get(item.id) || new Map();
+					// Each word typed counts once, however often it was typed.
+					const score = [...new Set(asked)].reduce((sum, word) => sum + (weights.get(word) || 0), 0);
+
+					return { ...item, index, score, matched: score > 0 };
+				})
+				.sort((a, b) => (b.score - a.score) || (a.index - b.index));
+		},
+
+		get visibleDesigns() {
+			const ranked = this.rankedDesigns;
+
+			return this.showAllDesigns ? ranked : ranked.slice(0, DESIGNS_SHOWN);
+		},
+
+		get hasMoreDesigns() {
+			return designs.length > DESIGNS_SHOWN;
+		},
+
+		/** Something was typed and no design fits it: the description path is the one to take. */
+		get noDesignMatch() {
+			return this.askedWords.length > 0 && !this.rankedDesigns.some((item) => item.matched);
+		},
+
+		get seeAllLabel() {
+			return (this.strings.see_all_designs || '%d').replace('%d', designs.length);
+		},
+
+		pickDesign(item) {
+			if (this.busy) return;
+
+			// "Restaurants in Galway" names the place, so the design goes there too.
+			const named = (this.description || '').match(/\b(?:in|near|around)\s+([^.;:!?]{2,60})$/i);
+
+			if (named) this.place = named[1].trim();
+
+			this.error = '';
+			this.picked = item;
+			this.$nextTick(() => {
+				if (this.$refs.designBuild) this.$refs.designBuild.focus();
+			});
+		},
+
+		closeDesign() {
+			this.picked = null;
+		},
+
+		/** Builds the design in the confirm panel. Its plan is the design's own, so it is ready at once. */
+		buildDesign() {
+			const item = this.picked;
+
+			if (!item || this.busy) return;
+
+			this.picked = null;
+
+			const arg = (this.cfg.designs && this.cfg.designs.arg) || 'design';
+
+			return this.run({ [arg]: item.id, context: { location: this.place } }, this.place ? item.title + ' ' + this.inPlace : item.title, true);
+		},
+
 		// --- BUILD ---
-		/** The share of the bar the planning stage takes, in percent. */
+		/** The share of the bar the planning stage takes, in percent. A design has nothing to plan. */
 		get planShare() {
+			if (this.fromDesign) return 10;
+
 			return Math.min(90, Math.max(10, Number(this.cfg.planning.share) || 65));
 		},
 
@@ -327,7 +477,8 @@ export default function setupBuilderComponent(frameworkConfig) {
 			return () => clearInterval(timer);
 		},
 
-		async build() {
+		/** Builds from the description. */
+		build() {
 			const text = this.description.trim();
 
 			if (this.busy) return;
@@ -337,11 +488,25 @@ export default function setupBuilderComponent(frameworkConfig) {
 				return;
 			}
 
+			return this.run({ prompt: text, context: { location: this.place } }, text, false);
+		},
+
+		/**
+		 * Plans, applies and leaves for the result.
+		 *
+		 * @param {Object}  input      What the generate tool is asked with.
+		 * @param {string}  label      What is being built, in a few words.
+		 * @param {boolean} fromDesign Whether it is a ready made design.
+		 */
+		async run(input, label, fromDesign) {
+			if (this.busy) return;
+
 			this.busy = true;
+			this.fromDesign = fromDesign;
 			this.error = '';
 			this.needsConnect = false;
 			this.notice = '';
-			this.building = text;
+			this.building = label;
 			this.progress = 2;
 			this.doing = [];
 			this.detail = '';
@@ -349,19 +514,20 @@ export default function setupBuilderComponent(frameworkConfig) {
 			this.planReported = false;
 			this.finished = false;
 			this.view = 'building';
-			this.step(this.strings.planning || '');
+			this.step((fromDesign ? this.strings.getting_design : this.strings.planning) || '');
 			this.dropOffer();
 			offersShown = [];
 
-			const stopClock = this.startPlanningClock();
+			// A design's plan is fetched, not written, so there is no wait to fill.
+			const stopClock = fromDesign ? () => {} : this.startPlanningClock();
 			const failed = (answer) => !answer.success || !answer.data || !answer.data.blueprint;
-			let plan = await this.requestPlan(text);
+			let plan = await this.requestPlan(input);
 
 			// An offer is answered while the plan is written, or after it when the
 			// person takes longer. A site connected to take it up is planned for
 			// again, now as itself, so the plan holds what its membership includes.
 			if (!failed(plan) && (await this.offerSettled()) === 'connect') {
-				plan = await this.requestPlan(text);
+				plan = await this.requestPlan(input);
 
 				if (!failed(plan)) await this.offerSettled();
 			}
@@ -403,9 +569,10 @@ export default function setupBuilderComponent(frameworkConfig) {
 			this.progress = this.planShare;
 
 			// The design choice is part of the blueprint. Leaving it out is an edit like
-			// any other: the paths the product names are excluded.
+			// any other: the paths the product names are excluded. A ready made design is
+			// the look itself, so the choice does not apply to it.
 			const design = this.cfg.design || {};
-			const exclude = design.show && !this.useDesign ? (design.paths || []) : [];
+			const exclude = !fromDesign && design.show && !this.useDesign ? (design.paths || []) : [];
 
 			let answer;
 
@@ -444,9 +611,10 @@ export default function setupBuilderComponent(frameworkConfig) {
 		 * elsewhere and takes a while. It is then asked again with that id, no sooner
 		 * than it says, until it has a plan or an error. After five minutes it is told
 		 * the wait is over, so it can answer with whatever it falls back to.
+		 *
+		 * @param {Object} input The generate tool's arguments.
 		 */
-		async requestPlan(text) {
-			const input = { prompt: text, context: { location: this.place } };
+		async requestPlan(input) {
 			const deadline = Date.now() + 300000;
 			let args = input;
 

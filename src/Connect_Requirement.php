@@ -110,6 +110,7 @@ class Connect_Requirement {
 			add_action( 'admin_menu', [ self::class, 'add_page' ] );
 			add_action( 'current_screen', [ self::class, 'maybe_redirect' ] );
 			add_action( 'admin_init', [ self::class, 'maybe_resume' ] );
+			add_action( 'in_admin_header', [ self::class, 'suppress_admin_notices' ], 1 );
 			add_filter( 'aui_screen_ids', [ self::class, 'add_aui_screen' ] );
 			add_action( 'admin_post_' . self::INSTALL_ACTION, [ self::class, 'handle_install' ] );
 		}
@@ -349,6 +350,27 @@ class Connect_Requirement {
 		}
 
 		return false;
+	}
+
+	/**
+	 * Keep other plugins' notices off the page.
+	 *
+	 * The page has one job, getting the site connected, and a notice that points somewhere else (a design kit, a
+	 * review request) only leads to another screen that is closed until then. Hooked to in_admin_header, which runs
+	 * just before the notice hooks, so they are never printed.
+	 */
+	public static function suppress_admin_notices() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only read to match the screen.
+		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
+
+		if ( self::PAGE !== $page ) {
+			return;
+		}
+
+		remove_all_actions( 'admin_notices' );
+		remove_all_actions( 'all_admin_notices' );
+		remove_all_actions( 'network_admin_notices' );
+		remove_all_actions( 'user_admin_notices' );
 	}
 
 	/**

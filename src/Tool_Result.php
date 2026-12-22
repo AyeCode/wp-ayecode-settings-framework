@@ -82,6 +82,13 @@ final class Tool_Result {
 	private $run_id = '';
 
 	/**
+	 * Whether the next step must run in a new PHP request.
+	 *
+	 * @var bool
+	 */
+	private $fresh_request = false;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param bool       $success   Whether the step succeeded.
@@ -248,6 +255,30 @@ final class Tool_Result {
 		$this->run_id = $run_id;
 
 		return $this;
+	}
+
+	/**
+	 * Says the next step must start in a new PHP request, for example because this
+	 * step activated a plugin or switched theme whose code this request never loaded.
+	 *
+	 * A client that sends each step as its own request already does this. The
+	 * runner reads it to stop a loop that would otherwise carry on in this request.
+	 *
+	 * @return Tool_Result
+	 */
+	public function require_fresh_request(): Tool_Result {
+		$this->fresh_request = true;
+
+		return $this;
+	}
+
+	/**
+	 * Whether the next step must start in a new PHP request.
+	 *
+	 * @return bool
+	 */
+	public function needs_fresh_request(): bool {
+		return $this->fresh_request && ! $this->is_complete();
 	}
 
 	/**

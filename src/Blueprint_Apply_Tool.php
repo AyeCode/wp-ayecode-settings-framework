@@ -133,7 +133,9 @@ class Blueprint_Apply_Tool extends Abstract_Tool {
 		if ( ! $progress['done'] ) {
 			// Progress is counted in weighted units, so the bar moves at an even
 			// pace through quick sections and slow ones alike.
-			return $this->step( $progress['label'], $request->get_step() + 1, $progress['work_done'], $progress['work_total'], [ 'detail' => $progress['detail'] ] );
+			$result = $this->step( $progress['label'], $request->get_step() + 1, $progress['work_done'], $progress['work_total'], [ 'detail' => $progress['detail'] ] );
+
+			return self::changed_code( $run, $recorded ) ? $result->require_fresh_request() : $result;
 		}
 
 		/**

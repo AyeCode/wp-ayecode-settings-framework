@@ -8,6 +8,7 @@ Blueprints are tools, so one registration puts them on the admin UI, a REST rout
 
 - [Turning it on](#turning-it-on)
 - [The tools](#the-tools)
+- [The REST routes](#the-rest-routes)
 - [Sending a blueprint](#sending-a-blueprint)
 - [The document](#the-document)
 - [The design](#the-design)
@@ -60,6 +61,40 @@ wp geodir tool run blueprint_apply --file=site.json --options='{"exclude":["desi
 
 ---
 
+## The REST routes
+
+The tools route takes every tool's arguments as one untyped `args` object, which tells a
+caller nothing. So a product with blueprints and a `rest_namespace` also gets one route
+per operation, each with a typed argument schema (`Blueprint_Rest_Controller`, hooked by
+`Blueprint_Registry::enable()`). This is what a product's abilities map points at.
+
+| Route | Method | Arguments | Runs |
+|---|---|---|---|
+| `{ns}/blueprint/schema` | GET | | `blueprint_schema`; answers the schema itself |
+| `{ns}/blueprint/apply` | POST | `blueprint`, `dry_run`, `options` (`exclude`, `set`, plus any the product reads), `step`, `run_id` | `blueprint_apply` |
+| `{ns}/blueprint/undo` | POST | `blueprint_run`, `all`, `keep`, `step`, `run_id` | `blueprint_undo` |
+
+- The permission is the product's tool capability, as for the tools route.
+- Apply and undo run as many steps as fit in about 20 seconds and answer with
+  `complete`. While it is false, call again with `next_step` as `step` and the same
+  `run_id`, without the blueprint. A build that activates a plugin or switches theme
+  always needs at least two requests (see [Sending a blueprint](#sending-a-blueprint)).
+- A tool failure is a `400` with the tool's own code when it starts with `asf_`
+  (`asf_blueprint_invalid`, `asf_blueprint_missing`, `asf_blueprint_run_missing`), else
+  `asf_blueprint_failed`, and the tool's result under `data`. Not allowed:
+  `asf_blueprint_forbidden`.
+- Planning a blueprint is the product's business, so there is no framework route for it.
+  GeoDirectory's is `geodir/v3/blueprint/plans`.
+
+```bash
+# Check a blueprint without changing anything. Drop dry_run to build it.
+curl -u admin:APP_PASSWORD -H 'Content-Type: application/json' \
+  -d '{"blueprint":{"version":1,"meta":{"name":"Demo"},"pages":[{"ref":"about","title":"About"}]},"dry_run":true}' \
+  https://example.com/wp-json/my-product/v1/blueprint/apply
+```
+
+---
+
 ## Sending a blueprint
 
 Send it as the `blueprint` argument, or upload a JSON file and pass its name as `import_filename` (the CLI `--file` flag does both steps).
@@ -73,7 +108,7 @@ curl -u admin:APPLICATION_PASSWORD \
 
 The first step validates, plans and stores the run on the server, then returns `next_step` and a `run_id`. Call the route again with that `step` and `run_id` until `next_step` is `null`. The blueprint does not need sending again. The final response carries `blueprint_run` (the id to undo), `created` (counts by record type, for example `{ "option": 2, "post": 41, "design": 1 }`) and `skipped` (a list of `{ what, reason }`: what was left out, and why).
 
-A step that activated a plugin or switched theme ends its request early, whatever is left of its time. Code that became active during a PHP request is not loaded in it, so the next step, which may need that code (the design does), starts in a fresh request. WP-CLI runs every step in one process: there, activate the plugins a blueprint relies on before applying it.
+A step that activated a plugin or switched theme ends its request early, whatever is left of its time. Code that became active during a PHP request is not loaded in it, so the next step, which may need that code (the design does), starts in a fresh request. The step says so with `Tool_Result::require_fresh_request()`, and the REST `all` flag and the `blueprint/apply` route stop there with `complete: false` instead of carrying on without the code. WP-CLI runs every step in one process: there, activate the plugins a blueprint relies on before applying it.
 
 ---
 

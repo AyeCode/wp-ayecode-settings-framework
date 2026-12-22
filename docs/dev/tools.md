@@ -101,6 +101,13 @@ Tool_Result::failed( string $message, string $code = 'tool_failed' );
 - **`failed()`** ends the run and surfaces the message to the user.
 - A `file` key inside `$data` is lifted out into the result's file slot: `array( 'url' => ..., 'name' => ..., 'size' => ... )`.
 - Every other key in `$data` is an **extra**. Extras are returned to the client at the top level of the response, and the framework hands them back to the next step automatically (see below).
+- **`require_fresh_request()`** on a `step()` says the next step must run in a new PHP request, because this one activated a plugin or switched theme whose code it never loaded. `Tool_Runner::run_all()` stops there outside WP-CLI. A client that sends every step as its own request needs to do nothing. `blueprint_apply` uses it.
+
+```php
+$result = $this->step( 'Installing the theme', $step + 1, $done, $total );
+
+return $theme_switched ? $result->require_fresh_request() : $result;
+```
 
 `to_array()` produces the wire format: extras, then `success`, `message`, `progress`, `next_step`, `total`, `file`, `run_id`, and `code` on failure.
 
@@ -174,7 +181,7 @@ public function run( Tool_Request $request ): Tool_Result {
 }
 ```
 
-`Tool_Runner::run_all()` drives the loop server-side, which is how the CLI and the REST `all` flag work. It stops early when its time budget is spent and returns a partial result carrying `next_step` and `run_id` so the caller can resume.
+`Tool_Runner::run_all()` drives the loop server-side, which is how the CLI and the REST `all` flag work. It stops early when its time budget is spent, or (outside WP-CLI) after a step that asked for a fresh request, and returns a partial result carrying `next_step` and `run_id` so the caller can resume. Its last two parameters, `$step` and `$run_id`, continue that run instead of starting a new one.
 
 ## REST routes
 
@@ -184,8 +191,12 @@ Registered on the product's own namespace when `rest_namespace` is set. Every ro
 | --- | --- | --- | --- |
 | `/{ns}/tools` | GET | `?group=` | Array of `describe()` plus an `args` schema and `id`. |
 | `/{ns}/tools/<id>` | GET | | One tool's description and schema. |
-| `/{ns}/tools/<id>/run` | POST | `step`, `run_id`, `args`, `all` | `to_array()` plus `id`. |
+| `/{ns}/tools/<id>/run` | POST | `step`, `run_id`, `args`, `all` | `to_array()` plus `id` and `complete`. |
 | `/{ns}/tools/upload` | POST | multipart `import_file`, optional `page_slug` | `import_filename`, `size`, `mime`. |
+
+Every run answer has `complete`. While it is false, call again with `next_step` as `step` and the same `run_id`; the `args` need not be sent again. That holds with `all` too: `all` runs as many steps as fit in about 20 seconds, and stops sooner after a step that asked for a fresh request, so a caller loops on `complete` either way.
+
+Blueprints also have routes of their own, one per operation with a typed schema: see [blueprints.md](blueprints.md#the-rest-routes).
 
 Errors: `asf_tool_not_found` (404), schema failures (400, standard `rest_*` codes), `asf_tool_failed` (500, with the full result under `data`), `asf_tool_forbidden` (401/403).
 
@@ -198,6 +209,12 @@ curl -u admin:APP_PASSWORD -X POST \
   https://example.com/wp-json/geodirectory/v2/tools/import_posts/run \
   -H 'Content-Type: application/json' \
   -d '{"args":{"overwrite":true},"all":true}'
+
+# ...and while it answers "complete": false, continue it
+curl -u admin:APP_PASSWORD -X POST \
+  https://example.com/wp-json/geodirectory/v2/tools/import_posts/run \
+  -H 'Content-Type: application/json' \
+  -d '{"all":true,"step":14,"run_id":"e5db1a99d85e4ef58a140671f6d0e8d5"}'
 
 # Or step through it
 curl -u admin:APP_PASSWORD -X POST \

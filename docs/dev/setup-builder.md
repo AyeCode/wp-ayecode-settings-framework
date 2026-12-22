@@ -1,6 +1,6 @@
 # Setup Builder
 
-A first-run setup on one screen: a question, one input, a few ideas that fill it in, an optional design choice, and one button. Pressing the button asks a tool your product supplies for a [blueprint](blueprints.md), applies it straight away, and leaves for the result. There is no review step and there are no settings.
+A first-run setup on one screen: a question, one input, a few ideas that fill it in, an optional design choice, one button, and optional ready made designs to build instead. Pressing the button, or building a design, asks a tool your product supplies for a [blueprint](blueprints.md), applies it straight away, and leaves for the result. There is no review step and there are no settings.
 
 Use it for a first-run setup. Use [`Setup_Wizard`](wizard-docs.md) when the job really is a sequence of steps, such as a data migration.
 
@@ -10,6 +10,7 @@ Use it for a first-run setup. Use [`Setup_Wizard`](wizard-docs.md) when the job 
 - [Creating the page](#creating-the-page)
 - [The tools](#the-tools)
 - [The design choice](#the-design-choice)
+- [Ready made designs](#ready-made-designs)
 - [After the build](#after-the-build)
 - [Progress](#progress)
 - [Offering an add-on before the build](#offering-an-add-on-before-the-build)
@@ -25,6 +26,7 @@ Use it for a first-run setup. Use [`Setup_Wizard`](wizard-docs.md) when the job 
 | Ideas | `ideas`, shown as "x in y" once a place is known. Picking one fills the input; it does not build. |
 | Design choice | Optional checkbox. See [The design choice](#the-design-choice). |
 | Button | Builds. The same page then shows what is being done, and leaves for `done_url` when it is finished. |
+| Designs | Optional cards below the ideas. Picking one opens a confirm panel with its own build button. See [Ready made designs](#ready-made-designs). |
 
 Keep it to that. Anything that asks for another decision belongs after the build, on the thing that was built.
 
@@ -67,7 +69,7 @@ class My_Setup extends \AyeCode\SettingsFramework\Setup_Builder {
 
 | Tool | Required | Receives | Returns |
 |---|---|---|---|
-| `generate` | Yes | `prompt` (what was typed) and `context.location` (the place shown in the ideas, which may be empty) | `blueprint`, and optionally `notice`, a line shown while building |
+| `generate` | Yes | `prompt` (what was typed) and `context.location` (the place shown in the ideas, which may be empty). For a ready made design, the design's `id` under `designs.arg` in place of `prompt` | `blueprint`, and optionally `notice`, a line shown while building |
 | `locate` | No | `latitude` and `longitude`, rounded to two decimal places | `place`, the name of that spot, such as a city |
 | `apply` | Defaults to `blueprint_apply` | The blueprint, and `options.exclude` | The usual apply answer |
 | `undo` | Defaults to `blueprint_undo` | Nothing | The usual undo answer |
@@ -100,6 +102,38 @@ The design is part of the blueprint the generate tool returns, normally its `the
 Tick it by default only where switching costs the site nothing. Leave `show` off when the site is already on the design.
 
 `Blueprint_Theme_Section` and `Blueprint_Plugins_Section` do the work. Both install from WordPress.org, and only what the product allows through `ayecode_blueprint_allowed_themes` and `ayecode_blueprint_allowed_plugins`; with nothing allowed, a blueprint cannot install anything. The look itself is the blueprint's `design` key, applied by `Blueprint_Design_Section` through the `ayecode_blueprint_apply_design` filter (see [blueprints.md](blueprints.md#the-design)). A blueprint that still names a kit under `theme.kit` is read as a `design` for the `blockstrap` builder. Undo switches back to the previous theme, hands the design back to its builder and deactivates the plugins the run activated.
+
+---
+
+## Ready made designs
+
+```php
+'designs' => [
+    'items'       => [
+        [
+            'id'          => 'serif-classic',
+            'title'       => __( 'Serif Classic', 'my-plugin' ),
+            'description' => __( 'A font library with specimens and pairings.', 'my-plugin' ),
+            'image'       => 'https://example.com/serif-classic.webp',
+            'preview_url' => 'https://example.com/demo/serif-classic/',
+            'meta'        => __( '40 sample fonts · 3 pages', 'my-plugin' ),
+            'includes'    => [ __( '40 sample fonts', 'my-plugin' ), __( 'The Fonts theme', 'my-plugin' ) ],
+            'keywords'    => 'font serif type typography specimen',
+        ],
+    ],
+    'arg'         => 'design',
+    'heading'     => __( 'Or start from a ready made design', 'my-plugin' ),
+    'text'        => __( 'A complete site, built straight away.', 'my-plugin' ),
+    'place_label' => __( 'Place the samples around', 'my-plugin' ),
+    'note'        => __( 'This site has no content yet, so nothing is replaced.', 'my-plugin' ),
+],
+```
+
+Four cards show below the ideas, and "See all" opens the rest. While someone types, the cards are re-ranked: each word of the description (without the place at the end, and without words such as "directory") is matched against the card's `keywords` and `title`, singular and plural alike, and the cards that match move to the front with a badge. Give `keywords` most important first: a word weighs 2 where it first appears at the start of the list, easing towards 1 further down, so more matched words always win and a tie goes to the card that leads with the word. A card whose keywords start with "hotel" beats one that mentions hotels later. When words were typed and no card matches, a line says the button plans one from the words instead. Matching is on English letters and digits only; in any other script the cards keep their order.
+
+Picking a card opens a panel with the `image`, a link to `preview_url`, the `description`, the `includes` lines, a place field when `place_label` is set (it is the same place the ideas use), and `note`. Its button sends `{ <arg>: id, context: { location } }` to the generate tool, which answers with a blueprint at once. The design choice checkbox does not apply: the design is the point. The planning stage takes a tenth of the bar and shows "Getting the design" instead of the planning clock.
+
+A card without `id`, `title` or `image` is left out. `image` is shown at 4:3 from the top, so a full page screenshot works.
 
 ---
 
