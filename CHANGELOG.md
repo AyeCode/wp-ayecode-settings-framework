@@ -2,7 +2,7 @@
 
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
-## [3.0.10-beta] - TBD
+## [3.0.10-beta] — 2026-12-22
 - `Setup_Builder`: a `designs` key shows ready made designs below the ideas, re-ranked by their keywords as the description is typed, an earlier keyword weighing more; picking one opens a confirm panel with its preview, what it sets up and the place, and builds it through the generate tool with no planning wait - ADDED
 - `Connect_Requirement`: the "needs this site connected" page shows no other plugins' admin notices, the way the setup wizard already does. BlockStrap's "Start from a design kit?" notice sat on top of it on a fresh install - FIXED
 - Tools over REST with `all: true`: `blueprint_apply` ran the step after activating BlockStrap Blocks or switching theme in the same request, before that code was loaded, so the design was not applied. A step can now ask for a fresh request (`Tool_Result::require_fresh_request()`), and `Tool_Runner::run_all()` stops there outside WP-CLI - FIXED
