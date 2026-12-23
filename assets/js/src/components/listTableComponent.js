@@ -120,10 +120,21 @@ export default function listTableComponent(config) {
                 });
             }
 
-            // A link can open the table already searched: #section=logs&search=abc.
-            if (LINKED.get('section') === this.config?.id && LINKED.get('search')) {
-                this.searchQuery = LINKED.get('search');
+            // A link can open the table already searched or on one of its status
+            // tabs: #section=logs&search=abc, #section=logs&status=failed.
+            if (LINKED.get('section') === this.config?.id) {
+                const status = LINKED.get('status');
+
+                if (LINKED.get('search')) {
+                    this.searchQuery = LINKED.get('search');
+                }
+
+                if (status && this.config.table_config.statuses?.labels?.[status]) {
+                    this.currentStatus = status;
+                }
+
                 LINKED.delete('search');
+                LINKED.delete('status');
             }
 
             this.load_items();

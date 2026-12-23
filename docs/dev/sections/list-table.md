@@ -350,9 +350,9 @@ Notes:
 
 You can place several `list_table` sections on the same settings page. Every AJAX request carries the section's `id` as `section_id`, so a single `handle_tool_action` can branch on it (or you can simply use distinct `ajax_action_*` names per table). Table state (search, sort, filters, status) is reset automatically when the user switches between tables.
 
-## Linking to a searched table
+## Linking to a searched table or a status tab
 
-A link can open a table with its search box already filled in: add `search` to the hash after the section, for example `admin.php?page=my-page#section=logs&search=192.168.1.10`. It applies to the section named in the hash, on a table that loads in the browser or on the server.
+A link can open a table with its search box already filled in: add `search` to the hash after the section, for example `admin.php?page=my-page#section=logs&search=192.168.1.10`. Add `status` to open it on one of its status tabs, for example `#section=subscriptions&status=failing`; a status the table does not have is ignored. Both apply to the section named in the hash, on a table that loads in the browser or on the server.
 
 ## Server side tables
 

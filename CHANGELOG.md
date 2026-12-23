@@ -3,6 +3,7 @@
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
 ## [3.0.11-beta] — 2026-TBD
+- `list_table`: a link can open a table on one of its status tabs with `#section=<id>&status=<status>` - ADDED
 - `list_table`: a table with no `modal_config` logged two "Cannot read properties of undefined" errors in the console - FIXED
 - `list_table`: `&search=` in the address hash after the section opens the table already searched - ADDED
 - Dashboard: `chart` widget (line, bar and doughnut) with a `metrics` switch, a legend and a CSV download; the chart library is its own script (`ayecode-chart`, `AyeCode.Chart`) loaded only by a page with a chart widget - ADDED
