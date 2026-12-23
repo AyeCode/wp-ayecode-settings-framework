@@ -2,6 +2,11 @@
 
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
+## [3.0.11-beta] — 2026-TBD
+- Dark mode: text in the main content area follows the color mode, where radio labels stayed dark on a dark background - FIXED
+- Saving a settings screen that also has form builders sent every builder with the full field schema of each item, over 1 MB on a GeoDirectory post type, which a server with a 1 MB body limit refuses; builders are left out, as they have their own save, and keep their schemas after a settings save - FIXED
+- `active_placeholder` on text and textarea fields: "Unexpected token 'if'" in the console and no placeholder filled in on focus - FIXED
+
 ## [3.0.10-beta] — 2026-12-22
 - `Setup_Builder`: a `designs` key shows ready made designs below the ideas, re-ranked by their keywords as the description is typed, an earlier keyword weighing more; picking one opens a confirm panel with its preview, what it sets up and the place, and builds it through the generate tool with no planning wait - ADDED
 - `Connect_Requirement`: the "needs this site connected" page shows no other plugins' admin notices, the way the setup wizard already does. BlockStrap's "Start from a design kit?" notice sat on top of it on a fresh install - FIXED

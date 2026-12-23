@@ -142,7 +142,7 @@ class Admin_Page {
                     }
                     ?>
 
-                    <div class="main-content w-100 d-flex flex-column justify-content-between position-relative bg-secondary-subtle">
+                    <div class="main-content w-100 text-body d-flex flex-column justify-content-between position-relative bg-secondary-subtle">
                         <main class="asf-content <?php echo $is_dashboard_only ? 'container-fluid px-3 px-md-4' : 'container'; ?>" :class="{ 'is-changing': isChangingView }">
                             <div class="<?php echo $is_dashboard_only ? 'my-4' : 'bg-light-subtle p-4 p-md-5 my-5 rounded border'; ?> settings-pane-content fade-in"
                                  :key="currentSection + '-' + currentSubsection"

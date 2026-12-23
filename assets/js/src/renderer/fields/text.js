@@ -1,6 +1,6 @@
 import { registerRenderer } from '../index';
 import { renderExtraAttributes } from '../helpers/attrs';
-import { escapeDoubleQuotes } from '../helpers/html';
+import { escapeDoubleQuotes, jsStringAttr } from '../helpers/html';
 import { renderCustomDesc } from '../helpers/desc';
 
 registerRenderer('text', renderTextLike);
@@ -14,10 +14,10 @@ function renderTextLike(field, modelPrefix = 'settings') {
     const escapedPlaceholder = escapeDoubleQuotes(field.placeholder || '');
     let activePlaceholderAttrs = '';
     if (field.active_placeholder && field.placeholder) {
-        const placeholderJson = JSON.stringify(field.placeholder);
+        const placeholderJson = jsStringAttr(field.placeholder);
         activePlaceholderAttrs = `
-      @focus='if (!${modelPrefix}.${field.id}) { ${modelPrefix}.${field.id} = ${placeholderJson}; }'
-      @blur='if (${modelPrefix}.${field.id} === ${placeholderJson}) { ${modelPrefix}.${field.id} = ""; }'
+      @focus="if (!${modelPrefix}.${field.id}) { ${modelPrefix}.${field.id} = ${placeholderJson}; }"
+      @blur="if (${modelPrefix}.${field.id} === ${placeholderJson}) { ${modelPrefix}.${field.id} = ''; }"
     `;
     }
 

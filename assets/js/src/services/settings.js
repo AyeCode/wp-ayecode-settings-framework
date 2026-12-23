@@ -164,19 +164,50 @@ function validateStandardSettings(ctx) {
     return true;
 }
 
+/**
+ * The form builder section with this ID, if there is one.
+ * @param {object} ctx The Alpine.js context.
+ * @param {string} id A settings key.
+ * @returns {object|undefined}
+ */
+function builderSection(ctx, id) {
+    return ctx.sections.find(s => s.type === 'form_builder' && s.id === id);
+}
+
+/**
+ * Gives saved form builder items back the field schemas of their templates, which the server does not store.
+ * @param {object} section The form builder section.
+ * @param {Array} items The saved items.
+ * @returns {Array}
+ */
+function hydrateBuilderItems(section, items) {
+    const templates = section.templates.flatMap(g => g.options);
+    return items.map(item => {
+        const template = templates.find(t => t.id === item.template_id);
+        if (template) {
+            item.fields = template.fields;
+            item._template_icon = template.icon;
+        }
+        return item;
+    });
+}
+
 export async function saveSettings(ctx) {
     if (!validateStandardSettings(ctx)) {
         return false;
     }
     ctx.isLoading = true;
     try {
+        // Form builders are stored by their own save. Each of their items carries its template's whole
+        // field schema, enough to take the request over a server's body size limit.
+        const toSave = Object.fromEntries(Object.entries(ctx.settings).filter(([key]) => !builderSection(ctx, key)));
         const res = await fetch(window.ayecodeSettingsFramework.ajax_url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: new URLSearchParams({
                 action: window.ayecodeSettingsFramework.action,
                 nonce: window.ayecodeSettingsFramework.nonce,
-                settings: JSON.stringify(ctx.settings)
+                settings: JSON.stringify(toSave)
             })
         });
         const data = await res.json();
@@ -193,7 +224,8 @@ export async function saveSettings(ctx) {
 
             // Update or add properties from the new settings (already normalized by PHP)
             Object.keys(newSettings).forEach(key => {
-                ctx.settings[key] = newSettings[key];
+                const builder = builderSection(ctx, key);
+                ctx.settings[key] = builder && Array.isArray(newSettings[key]) ? hydrateBuilderItems(builder, newSettings[key]) : newSettings[key];
             });
 
             ctx.originalSettings = JSON.parse(JSON.stringify(ctx.settings));
@@ -236,14 +268,7 @@ export async function saveFormBuilder(ctx) {
         const data = await res.json();
         if (data.success) {
             const freshDataFromServer = data.data.settings[settingId];
-            const templates = sectionConfig.templates.flatMap(g => g.options);
-            const hydratedData = freshDataFromServer.map(savedField => {
-                const template = templates.find(t => t.id === savedField.template_id);
-                if (template) {
-                    savedField.fields = template.fields;
-                }
-                return savedField;
-            });
+            const hydratedData = hydrateBuilderItems(sectionConfig, freshDataFromServer);
             ctx.settings[settingId] = hydratedData;
             ctx.originalSettings[settingId] = JSON.parse(JSON.stringify(hydratedData));
             if (editingUid && editingUid.toString().startsWith('new_')) {

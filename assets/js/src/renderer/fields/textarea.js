@@ -1,6 +1,6 @@
 import { registerRenderer } from '../index';
 import { renderExtraAttributes } from '../helpers/attrs';
-import { escapeDoubleQuotes } from '../helpers/html';
+import { escapeDoubleQuotes, jsStringAttr } from '../helpers/html';
 import { renderCustomDesc } from '../helpers/desc';
 
 registerRenderer('textarea', (field) => {
@@ -11,10 +11,10 @@ registerRenderer('textarea', (field) => {
     const customDescHtml = renderCustomDesc(field);
     let activePlaceholderAttrs = '';
     if (field.active_placeholder && field.placeholder) {
-        const placeholderJson = JSON.stringify(field.placeholder);
+        const placeholderJson = jsStringAttr(field.placeholder);
         activePlaceholderAttrs = `
-      @focus='if (!settings.${field.id}) { settings.${field.id} = ${placeholderJson}; }'
-      @blur='if (settings.${field.id} === ${placeholderJson}) { settings.${field.id} = ""; }'
+      @focus="if (!settings.${field.id}) { settings.${field.id} = ${placeholderJson}; }"
+      @blur="if (settings.${field.id} === ${placeholderJson}) { settings.${field.id} = ''; }"
     `;
     }
 
