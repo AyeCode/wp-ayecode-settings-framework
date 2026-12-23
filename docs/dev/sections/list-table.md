@@ -17,6 +17,7 @@ A full CRUD interface: a searchable, sortable data table with an optional modal 
 - [Telling add and edit apart (`show_if`)](#telling-add-and-edit-apart-show_if)
 - [Row actions in depth](#row-actions-in-depth)
 - [Multiple tables on one page](#multiple-tables-on-one-page)
+- [Server side tables](#server-side-tables)
 
 ## Parameters
 
@@ -47,6 +48,8 @@ A full CRUD interface: a searchable, sortable data table with an optional modal 
   - `placeholder` (string) — The "all/none" option label.
   - `options` (array) — `value => label` map.
 - **`bulk_actions`** (array, optional) — `action_key => 'Action Label'`. Shows the bulk selector + checkboxes.
+- **`server_side`** (bool, optional, default `false`) — Loads one page at a time. See [Server side tables](#server-side-tables).
+- **`per_page`** (int, optional, default `20`) — Rows per page of a server side table.
 - **`row_actions`** (array, optional) — Custom per-row action buttons. If omitted, each row shows the built-in **Edit** (opens the modal) and **Delete** buttons. See [Row actions in depth](#row-actions-in-depth).
 
 > The current status and all active filter values are sent with **every** `table_config` and `modal_config` AJAX request (`status` and `filters` keys), including the `get`, create, update, and delete calls — so your handler can scope results and mutations accordingly.
@@ -346,3 +349,39 @@ Notes:
 ## Multiple tables on one page
 
 You can place several `list_table` sections on the same settings page. Every AJAX request carries the section's `id` as `section_id`, so a single `handle_tool_action` can branch on it (or you can simply use distinct `ajax_action_*` names per table). Table state (search, sort, filters, status) is reset automatically when the user switches between tables.
+
+## Server side tables
+
+By default a table loads every row in one request and searches, sorts and filters them in the browser. That suits a list of a few dozen rows. For a list that can grow without limit (customers, orders, logs) set **`table_config.server_side => true`**: the table then asks for one page at a time and leaves the searching and sorting to your handler.
+
+The `data` payload of every `ajax_action_get` request carries:
+
+| Key | Meaning |
+| --- | --- |
+| `page` | The page asked for, from `1`. |
+| `per_page` | Rows per page, from `table_config.per_page`. |
+| `search` | What is typed in the search box, trimmed. |
+| `orderby` | The key of the column to sort by, empty until a header is clicked. |
+| `order` | `asc` or `desc`. |
+
+`status` and `filters` arrive as they always do. Answer with that page of rows and the totals:
+
+```php
+wp_send_json_success( array(
+    'items'       => $items,        // this page only
+    'total'       => 1240,          // rows matching the search, status and filters
+    'total_pages' => 62,
+    'counts'      => $counts,       // optional, for status tabs
+) );
+```
+
+A column sorts only when it says so, since not every column maps to something the database can order by:
+
+```php
+'columns' => array(
+    'name'    => array( 'label' => 'Name', 'sortable' => true ),
+    'address' => array( 'label' => 'Address' ),
+),
+```
+
+Changing the search, a filter, the status tab or the sort order goes back to page 1. Validate `orderby` against the columns you allow before it reaches a query.

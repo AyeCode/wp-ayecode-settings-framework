@@ -3,6 +3,9 @@
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
 ## [3.0.11-beta] — 2026-TBD
+- `list_table`: `table_config.server_side` asks the handler for one page at a time, with `page`, `per_page`, `search`, `orderby` and `order` in the request and `total` and `total_pages` in the answer; a column sorts only when marked `sortable`. Without the flag a table works as before - ADDED
+- `list_table`: sorting a number column in descending order compared against the wrong value - FIXED
+- `list_table`: a table with no edit modal and no row actions showed an Actions column with Edit and Delete buttons that did nothing - FIXED
 - Dark mode: text in the main content area follows the color mode, where radio labels stayed dark on a dark background - FIXED
 - Saving a settings screen that also has form builders sent every builder with the full field schema of each item, over 1 MB on a GeoDirectory post type, which a server with a 1 MB body limit refuses; builders are left out, as they have their own save, and keep their schemas after a settings save - FIXED
 - `active_placeholder` on text and textarea fields: "Unexpected token 'if'" in the console and no placeholder filled in on focus - FIXED

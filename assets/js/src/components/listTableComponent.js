@@ -28,11 +28,36 @@ export default function listTableComponent(config) {
         selectedItems: [],
         bulkAction: '',
 
+        // Paging, used when the table is server side.
+        page: 1,
+        total: 0,
+        totalPages: 1,
+
+        /**
+         * A server side table asks its handler for one page at a time, searched and sorted there.
+         * Without the flag every row is loaded once and searched and sorted in the browser.
+         */
+        get serverSide() {
+            return this.config.table_config.server_side === true;
+        },
+
+        /**
+         * A table with neither an edit modal nor row actions has nothing to put in the Actions column.
+         */
+        get hasActions() {
+            return !!(this.config.modal_config || this.config.table_config.row_actions);
+        },
+
         /**
          * A computed property that automatically filters and sorts the items.
          * The table in the template will now loop over this property.
          */
         get filteredItems() {
+            // The server already searched and sorted this page.
+            if (this.serverSide) {
+                return this.items;
+            }
+
             // Start with all items
             let filtered = this.items;
 
@@ -55,7 +80,7 @@ export default function listTableComponent(config) {
 
                     // Basic type checking for sorting
                     if (typeof valA === 'number' && typeof valB === 'number') {
-                        return this.sortDirection === 'asc' ? valA - valB : valB - a;
+                        return this.sortDirection === 'asc' ? valA - valB : valB - valA;
                     }
 
                     // Default to string comparison
@@ -102,7 +127,15 @@ export default function listTableComponent(config) {
             }
 
             // Watch for changes in filters and reload the data
-            this.$watch('currentFilters', () => this.load_items(), { deep: true });
+            this.$watch('currentFilters', () => { this.page = 1; this.load_items(); }, { deep: true });
+
+            // A server side table searches on the server.
+            this.$watch('searchQuery', () => {
+                if (this.serverSide) {
+                    this.page = 1;
+                    this.load_items();
+                }
+            });
 
             // Listen for section change events from parent
             window.addEventListener('asf-section-changed', (e) => {
@@ -128,6 +161,7 @@ export default function listTableComponent(config) {
 
         filter_by_status(status) {
             this.currentStatus = status;
+            this.page = 1;
             this.load_items();
         },
 
@@ -174,6 +208,10 @@ export default function listTableComponent(config) {
          * @param {string} columnKey - The key of the column to sort by.
          */
         sort_by(columnKey) {
+            if (!this.can_sort(columnKey)) {
+                return;
+            }
+
             if (this.sortColumn === columnKey) {
                 // If it's the same column, reverse the direction
                 this.sortDirection = this.sortDirection === 'asc' ? 'desc' : 'asc';
@@ -181,6 +219,33 @@ export default function listTableComponent(config) {
                 // If it's a new column, set it and default to ascending
                 this.sortColumn = columnKey;
                 this.sortDirection = 'asc';
+            }
+
+            if (this.serverSide) {
+                this.page = 1;
+                this.load_items();
+            }
+        },
+
+        /**
+         * Every column sorts in the browser. On the server only the ones marked sortable do.
+         * @param {string} columnKey - The key of the column.
+         */
+        can_sort(columnKey) {
+            return !this.serverSide || this.config.table_config.columns[columnKey]?.sortable === true;
+        },
+
+        /**
+         * Loads another page of a server side table.
+         * @param {number} page - The page to show.
+         */
+        go_to_page(page) {
+            page = Math.min(Math.max(1, parseInt(page, 10) || 1), this.totalPages);
+
+            if (page !== this.page) {
+                this.page = page;
+                this.selectedItems = [];
+                this.load_items();
             }
         },
 
@@ -283,6 +348,9 @@ export default function listTableComponent(config) {
                 this.searchQuery = '';
                 this.sortColumn = '';
                 this.sortDirection = 'asc';
+                this.page = 1;
+                this.total = 0;
+                this.totalPages = 1;
                 this.currentStatus = this.config.table_config.statuses?.default_status || 'all';
                 this.currentFilters = {};
                 this.selectedItems = [];
@@ -299,7 +367,13 @@ export default function listTableComponent(config) {
 
             this.isLoading = true;
             this.items = [];
-            const result = await this.do_ajax(this.config.table_config.ajax_action_get);
+            const result = await this.do_ajax(this.config.table_config.ajax_action_get, this.serverSide ? {
+                page: this.page,
+                per_page: this.config.table_config.per_page || 20,
+                search: this.searchQuery.trim(),
+                orderby: this.sortColumn,
+                order: this.sortDirection,
+            } : {});
 
             if (result && result.success) {
                 // THE FIX:
@@ -314,6 +388,11 @@ export default function listTableComponent(config) {
                     this.items = result.data.items || [];
                 } else {
                     this.items = result.data || [];
+                }
+
+                if (this.serverSide) {
+                    this.total = parseInt(result.data?.total, 10) || this.items.length;
+                    this.totalPages = Math.max(1, parseInt(result.data?.total_pages, 10) || 1);
                 }
             }
 

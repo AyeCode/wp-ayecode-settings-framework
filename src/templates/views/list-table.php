@@ -108,14 +108,14 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
                         <input type="checkbox" @change="toggle_select_all($event)">
                     </th>
                     <template x-for="[columnKey, column] in Object.entries(config.table_config.columns)" :key="columnKey">
-                        <th scope="col" @click="sort_by(columnKey)" class="c-pointer ">
+                        <th scope="col" @click="sort_by(columnKey)" :class="{ 'c-pointer': can_sort(columnKey) }">
                             <span x-text="column.label"></span>
-                            <i class="fa-solid fa-sort ms-1 text-muted" x-show="sortColumn !== columnKey"></i>
+                            <i class="fa-solid fa-sort ms-1 text-muted" x-show="can_sort(columnKey) && sortColumn !== columnKey"></i>
                             <i class="fa-solid fa-sort-up ms-1" x-show="sortColumn === columnKey && sortDirection === 'asc'"></i>
                             <i class="fa-solid fa-sort-down ms-1" x-show="sortColumn === columnKey && sortDirection === 'desc'"></i>
                         </th>
                     </template>
-                    <th scope="col" class="text-end"><?php esc_html_e( 'Actions', 'ayecode-connect' ); ?></th>
+                    <th scope="col" class="text-end" x-show="hasActions"><?php esc_html_e( 'Actions', 'ayecode-connect' ); ?></th>
                 </tr>
                 </thead>
                 <tbody>
@@ -127,7 +127,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
                         <template x-for="columnKey in Object.keys(config.table_config.columns)" :key="columnKey">
                             <td x-html="item[columnKey]"></td>
                         </template>
-                        <td class="text-end">
+                        <td class="text-end" x-show="hasActions">
                             <template x-if="config.table_config.row_actions">
                                 <div>
                                     <template x-for="(action, actionKey) in config.table_config.row_actions" :key="actionKey">
@@ -163,6 +163,17 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
                 </tr>
                 </tbody>
             </table>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center mt-3" x-show="serverSide && items.length > 0 && !isLoading" x-cloak>
+            <span class="text-muted small" x-text="total + ' ' + (total === 1 ? (config.table_config.singular || '') : (config.table_config.plural || '')).toLowerCase()"></span>
+            <div class="btn-group btn-group-sm" x-show="totalPages > 1">
+                <button type="button" class="btn btn-outline-secondary" @click="go_to_page(1)" :disabled="page <= 1" aria-label="<?php esc_attr_e( 'First page', 'ayecode-connect' ); ?>"><i class="fa-solid fa-angles-left"></i></button>
+                <button type="button" class="btn btn-outline-secondary" @click="go_to_page(page - 1)" :disabled="page <= 1" aria-label="<?php esc_attr_e( 'Previous page', 'ayecode-connect' ); ?>"><i class="fa-solid fa-angle-left"></i></button>
+                <span class="btn btn-outline-secondary disabled" x-text="page + ' / ' + totalPages"></span>
+                <button type="button" class="btn btn-outline-secondary" @click="go_to_page(page + 1)" :disabled="page >= totalPages" aria-label="<?php esc_attr_e( 'Next page', 'ayecode-connect' ); ?>"><i class="fa-solid fa-angle-right"></i></button>
+                <button type="button" class="btn btn-outline-secondary" @click="go_to_page(totalPages)" :disabled="page >= totalPages" aria-label="<?php esc_attr_e( 'Last page', 'ayecode-connect' ); ?>"><i class="fa-solid fa-angles-right"></i></button>
+            </div>
         </div>
 
         <div x-show="isLoading" class="text-center p-5"><div class="spinner-border text-primary"></div></div>
