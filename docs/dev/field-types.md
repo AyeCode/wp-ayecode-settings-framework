@@ -491,6 +491,7 @@ AJAX action button with progress tracking and optional confirmation dialog.
 - `ajax_action` (string, required) - AJAX action identifier
 - `confirm` (bool) - Show confirmation dialog before executing (default: false)
 - `confirm_message` (string) - Custom confirmation message
+- `input_fields` (array) - IDs of settings on the page whose current values, saved or not, are sent to the handler under `input_data`
 - `toggle_config` (array) - Two-state button (e.g. insert/remove dummy data). Supply `insert` and `remove`, each with its own `ajax_action`; the button swaps state based on the `has_dummy_data` flag returned by the handler.
 
 **Basic Example:**
@@ -555,6 +556,8 @@ public function handle_tool_action( $tool_action, $post_data ) {
     wp_send_json_success( array( 'message' => __( 'Cache cleared.', 'ayecode-connect' ), 'progress' => 100 ) );
 }
 ```
+
+To send the user somewhere to finish, such as an OAuth sign in, answer with `redirect_url`: the browser goes there once the action succeeds. An address on this site or any `https` address is followed.
 
 For long-running work, return `progress` and `next_step` to run the button in batches — the progress bar under the button advances and the button stays disabled until done. See [Progress (multi-step actions)](sections/action-page.md#progress-multi-step-actions) for the full contract.
 

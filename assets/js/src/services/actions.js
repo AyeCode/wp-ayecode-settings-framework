@@ -163,6 +163,15 @@ export async function executeAction(ctx, fieldId) {
         });
     }
 
+    // Settings the button names in `input_fields` are sent as they stand on the screen,
+    // saved or not, wherever on the page their fields are.
+    const model = actionModel(ctx);
+    if (Array.isArray(field.input_fields) && model) {
+        field.input_fields.forEach(id => {
+            if (Object.prototype.hasOwnProperty.call(model, id)) input[id] = model[id];
+        });
+    }
+
     const fw = frameworkGlobal(ctx);
 
     const onStep = (res) => {
@@ -179,6 +188,13 @@ export async function executeAction(ctx, fieldId) {
             state.has_dummy_data = !state.has_dummy_data;
             const model = actionModel(ctx);
             if (model) model[fieldId] = state.has_dummy_data;
+        }
+        // A handler that must send the user somewhere to finish (an OAuth sign in)
+        // answers with redirect_url. Only this site or an https address is followed.
+        const target = final.success ? final.data?.redirect_url : '';
+        if (target && (/^https:\/\//i.test(target) || target.indexOf(window.location.origin) === 0)) {
+            window.location.href = target;
+            return;
         }
         if (final.success) {
             setTimeout(() => { state.message = ''; state.success = null; }, 8000);

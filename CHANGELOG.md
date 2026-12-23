@@ -3,6 +3,8 @@
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
 ## [3.0.11-beta] — 2026-TBD
+- `action_button`: a handler can answer with `redirect_url` to send the user on, for an OAuth sign in - ADDED
+- `action_button`: `input_fields` names settings whose values on screen are sent to the handler - ADDED
 - `list_table`: a link can open a table on one of its status tabs with `#section=<id>&status=<status>` - ADDED
 - `list_table`: a table with no `modal_config` logged two "Cannot read properties of undefined" errors in the console - FIXED
 - `list_table`: `&search=` in the address hash after the section opens the table already searched - ADDED
