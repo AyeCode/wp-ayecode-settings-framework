@@ -24,6 +24,16 @@ $asf_card_class = isset( $asf_card_class ) ? (string) $asf_card_class : '';
             <template x-if="widget.type === 'checklist' && isLoaded(widget) && !widgetData[widget.id]?.error">
                 <span class="small text-muted" x-text="progress(widget).label"></span>
             </template>
+            <template x-if="widget.metrics && widget.metrics.length">
+                <select class="form-select form-select-sm w-auto" :aria-label="widget.title" @change="setMetric(widget, $event.target.value)">
+                    <template x-for="option in widget.metrics" :key="option.value">
+                        <option :value="option.value" :selected="metric[widget.id] === option.value" x-text="option.label"></option>
+                    </template>
+                </select>
+            </template>
+            <template x-if="widget.type === 'chart' && widget.download && isLoaded(widget) && !chartIsEmpty(widget) && !widgetData[widget.id]?.error">
+                <button type="button" class="btn btn-link btn-sm text-muted p-0" @click="downloadChart(widget)"><i class="fa-solid fa-download me-1"></i><?php esc_html_e( 'CSV', 'ayecode-connect' ); ?></button>
+            </template>
             <template x-if="widget.periods && widget.periods.length">
                 <div class="btn-group btn-group-sm" role="group">
                     <?php // btn-check: the template stays in the DOM as the first child, and Bootstrap would square off the first button after it. ?>
@@ -125,11 +135,40 @@ $asf_card_class = isset( $asf_card_class ) ? (string) $asf_card_class : '';
                                     <div class="small text-muted" x-text="stat.label"></div>
                                     <div class="fs-4 fw-bold" x-text="stat.value"></div>
                                     <div class="small text-muted" x-show="stat.description" x-text="stat.description"></div>
-                                    <div class="small text-primary-emphasis" x-show="stat.change" x-text="stat.change"></div>
+                                    <div class="small" :class="changeClass(stat)" x-show="stat.change" x-text="stat.change"></div>
                                 </div>
                             </a>
                         </div>
                     </template>
+                </div>
+            </template>
+
+            <template x-if="widget.type === 'chart'">
+                <div>
+                    <template x-if="chartIsEmpty(widget)">
+                        <div class="text-muted" x-text="widgetData[widget.id]?.empty_message || widget.empty_message || _string('chart_empty')"></div>
+                    </template>
+                    <?php // A doughnut sits beside its legend, or above it in the narrow side column. ?>
+                    <div x-show="!chartIsEmpty(widget)" :class="widget.chart === 'doughnut' ? 'row g-3 align-items-center' : ''">
+                        <div :class="widget.chart === 'doughnut' ? (widget.column === 'side' ? 'col-12' : 'col-sm-5 col-12') : ''">
+                            <div class="position-relative" :style="'height: ' + (widget.height || (widget.chart === 'doughnut' ? 180 : 320)) + 'px'">
+                                <canvas role="img" :aria-label="widget.title" x-effect="drawChart(widget, $el)"></canvas>
+                            </div>
+                        </div>
+                        <template x-if="chartLegend(widget).length">
+                            <ul class="list-unstyled mb-0 small" :class="widget.chart === 'doughnut' ? (widget.column === 'side' ? 'col-12' : 'col-sm-7 col-12') : 'd-flex flex-row flex-wrap justify-content-center gap-3 mt-3'">
+                                <template x-for="entry in chartLegend(widget)" :key="entry.label">
+                                    <li class="d-flex align-items-center gap-2" :class="widget.chart === 'doughnut' ? 'py-1' : ''">
+                                        <?php // The swatch carries the series color; the words stay in the text colors. ?>
+                                        <span class="flex-shrink-0 rounded-1" :class="entry.compare ? 'border-top border-2 border-secondary' : ''" :style="entry.compare ? 'width: .75rem; height: 0; border-top-style: dashed !important;' : 'width: .75rem; height: .75rem; background-color: ' + entry.color"></span>
+                                        <span class="text-truncate" :title="entry.label" x-text="entry.label"></span>
+                                        <span class="ms-auto fw-semibold text-nowrap" x-show="entry.value" x-text="entry.value"></span>
+                                        <span class="text-muted text-end" style="min-width: 2.5rem;" x-show="entry.share" x-text="entry.share"></span>
+                                    </li>
+                                </template>
+                            </ul>
+                        </template>
+                    </div>
                 </div>
             </template>
 

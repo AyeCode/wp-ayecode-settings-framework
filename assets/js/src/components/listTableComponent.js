@@ -6,6 +6,10 @@ import { shouldShowField as evaluateShowIf } from '@/utils/conditions';
  * A reusable Alpine.js component for a List Table page.
  * @param {object} config The configuration object for this specific list table instance.
  */
+// The address hash as the page was opened with. Read here, before the router
+// tidies the hash, so a link can carry a search for one table.
+const LINKED = new URLSearchParams(window.location.hash.substring(1));
+
 export default function listTableComponent(config) {
     return {
         config: config,
@@ -114,6 +118,12 @@ export default function listTableComponent(config) {
                 this.config.table_config.filters.forEach(filter => {
                     this.currentFilters[filter.id] = ''; // Default to empty (all)
                 });
+            }
+
+            // A link can open the table already searched: #section=logs&search=abc.
+            if (LINKED.get('section') === this.config?.id && LINKED.get('search')) {
+                this.searchQuery = LINKED.get('search');
+                LINKED.delete('search');
             }
 
             this.load_items();

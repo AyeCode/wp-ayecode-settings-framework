@@ -17,6 +17,25 @@ $asf_widget_partial = __DIR__ . '/../partials/dashboard-widget.php';
 ?>
 <div x-data="dashboardComponent(activePageConfig)">
 
+    <?php // One period for the whole page: every widget that reads a route follows it. ?>
+    <template x-if="config.periods && config.periods.length">
+        <form class="d-flex flex-wrap align-items-center justify-content-end gap-2 mb-4" @submit.prevent="reloadPage()">
+            <select class="form-select form-select-sm w-auto" aria-label="<?php esc_attr_e( 'Period', 'ayecode-connect' ); ?>" @change="setPagePeriod($event.target.value)">
+                <template x-for="option in config.periods" :key="option.value">
+                    <option :value="option.value" :selected="pagePeriod === option.value" x-text="option.label"></option>
+                </template>
+            </select>
+            <template x-if="isCustomRange">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <input type="date" class="form-control form-control-sm w-auto" required x-model="rangeAfter" :max="rangeBefore || null" aria-label="<?php esc_attr_e( 'From', 'ayecode-connect' ); ?>">
+                    <span class="text-muted"><?php esc_html_e( 'to', 'ayecode-connect' ); ?></span>
+                    <input type="date" class="form-control form-control-sm w-auto" required x-model="rangeBefore" :min="rangeAfter || null" aria-label="<?php esc_attr_e( 'To', 'ayecode-connect' ); ?>">
+                    <button type="submit" class="btn btn-primary btn-sm"><?php esc_html_e( 'Apply', 'ayecode-connect' ); ?></button>
+                </div>
+            </template>
+        </form>
+    </template>
+
     <template x-if="hasColumns">
         <div class="row g-4">
             <div class="col-xl-8 col-12">

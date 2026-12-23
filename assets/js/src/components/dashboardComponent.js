@@ -8,6 +8,8 @@
  * @param {object} config The configuration object for this specific dashboard page.
  */
 
+import * as chart from '@/components/dashboardChart';
+
 const DISMISS_ROUTE = 'ayecode/v3/dashboard/dismissals';
 
 /**
@@ -36,12 +38,17 @@ export default function dashboardComponent(config) {
     const initialIsLoading = {};
     const initialDismissed = {};
     const initialPeriod = {};
+    const initialMetric = {};
 
     config?.widgets?.forEach(widget => {
         initialDismissed[widget.id] = !!widget.dismissed;
 
         if (widget.periods?.length) {
             initialPeriod[widget.id] = widget.default_period || widget.periods[0].value;
+        }
+
+        if (widget.metrics?.length) {
+            initialMetric[widget.id] = widget.default_metric || widget.metrics[0].value;
         }
 
         if ((widget.source || widget.ajax_action) && !widget.dismissed) {
@@ -56,11 +63,24 @@ export default function dashboardComponent(config) {
         isLoading: initialIsLoading,
         dismissed: initialDismissed,
         period: initialPeriod,
+        metric: initialMetric,
+
+        // The period of the whole page, when the section defines `periods`.
+        pagePeriod: config?.periods?.length ? (config.default_period || config.periods[0].value) : '',
+        rangeAfter: '',
+        rangeBefore: '',
+
+        // Counts up when the chart library arrives, so waiting charts draw.
+        chartLibrary: 0,
 
         /**
          * Component initialization: start every widget's own request.
          */
         init() {
+            if (this.config?.widgets?.some(widget => widget.type === 'chart') && !window.AyeCode?.Chart) {
+                document.addEventListener('ayecode-chart-ready', () => this.chartLibrary++, { once: true });
+            }
+
             this.config?.widgets?.forEach((widget) => {
                 if (widget.dismissed) {
                     return;
@@ -109,9 +129,28 @@ export default function dashboardComponent(config) {
 
                 if (this.period[widget.id]) {
                     query.period = this.period[widget.id];
+                } else if (this.pagePeriod) {
+                    query.period = this.pagePeriod;
+
+                    if (this.isCustomRange) {
+                        query.after = this.rangeAfter;
+                        query.before = this.rangeBefore;
+                    }
                 }
 
+                if (this.metric[widget.id]) {
+                    query.metric = this.metric[widget.id];
+                }
+
+                // A newer request for the same widget makes this answer stale.
+                const request = (this._requests[widget.id] || 0) + 1;
+                this._requests[widget.id] = request;
+
                 const data = await api.get(widget.source, query);
+
+                if (this._requests[widget.id] !== request) {
+                    return;
+                }
 
                 this._set_widget_data(widget.id, data && typeof data === 'object' ? data : {});
             } catch (error) {
@@ -133,6 +172,148 @@ export default function dashboardComponent(config) {
 
             this.period = { ...this.period, [widget.id]: value };
             this.load_widget(widget);
+        },
+
+        /**
+         * True when the page's period is the one that takes two dates.
+         */
+        get isCustomRange() {
+            return !!(this.config?.periods || []).find(option => option.value === this.pagePeriod)?.custom;
+        },
+
+        /**
+         * Switches the whole page to another period. Every widget that reads a route
+         * and has no period switch of its own is read again. The custom period waits
+         * for its dates.
+         * @param {string} value The period's value.
+         */
+        setPagePeriod(value) {
+            this.pagePeriod = value;
+
+            if (!this.isCustomRange) {
+                this.reloadPage();
+            }
+        },
+
+        /**
+         * Reads the page's widgets again, for the custom period once it has both dates.
+         */
+        reloadPage() {
+            if (this.isCustomRange && (!this.rangeAfter || !this.rangeBefore)) {
+                return;
+            }
+
+            (this.config?.widgets || []).forEach((widget) => {
+                if (widget.source && !widget.dismissed && !widget.periods?.length) {
+                    this.load_widget(widget);
+                }
+            });
+        },
+
+        /**
+         * Switches a chart to another metric and reads it again.
+         * @param {object} widget The widget definition.
+         * @param {string} value  The metric's value.
+         */
+        setMetric(widget, value) {
+            if (this.metric[widget.id] === value) {
+                return;
+            }
+
+            this.metric = { ...this.metric, [widget.id]: value };
+            this.load_widget(widget);
+        },
+
+        /**
+         * Draws a chart widget. Called from the canvas's x-effect, so it runs again
+         * when the data, the color mode or the chart library changes.
+         * @param {object}            widget The widget definition.
+         * @param {HTMLCanvasElement} canvas The canvas.
+         */
+        drawChart(widget, canvas) {
+            const data = this.widgetData[widget.id];
+
+            // Read for the effect: a change of either redraws.
+            void this.chartLibrary;
+            void this.theme;
+
+            // After the page has painted, so the color mode is on the container.
+            this.$nextTick(() => chart.draw(canvas, widget, data, this._string('chart_other')));
+        },
+
+        /**
+         * True when a loaded chart has nothing to plot.
+         * @param {object} widget The widget definition.
+         */
+        chartIsEmpty(widget) {
+            return this.isLoaded(widget) && !this.widgetData[widget.id]?.error && chart.isEmpty(this.widgetData[widget.id]);
+        },
+
+        /**
+         * The legend of a chart: every slice of a doughnut with its share, or the
+         * series of a line or bar chart when there is more than one.
+         * @param {object} widget The widget definition.
+         * @returns {Array<{label: string, color: string, value: string, share: string, compare: boolean}>}
+         */
+        chartLegend(widget) {
+            const data = this.widgetData[widget.id];
+            const mode = this.theme === 'dark' ? 'dark' : 'light';
+
+            if (!data?.datasets?.length) {
+                return [];
+            }
+
+            if (widget.chart === 'doughnut') {
+                const parts = chart.slices(data, this._string('chart_other'));
+                const total = parts.values.reduce((sum, value) => sum + value, 0);
+
+                return parts.labels.map((label, index) => ({
+                    label,
+                    color: chart.seriesColor(index, mode),
+                    value: chart.formatValue(data, parts.values[index]),
+                    share: total ? Math.round((parts.values[index] / total) * 100) + '%' : '',
+                    compare: false,
+                }));
+            }
+
+            if (data.datasets.length < 2) {
+                return [];
+            }
+
+            let slot = 0;
+
+            return data.datasets.map(dataset => ({
+                label: dataset.label || '',
+                color: dataset.compare ? '' : chart.seriesColor(slot++, mode),
+                value: '',
+                share: '',
+                compare: !!dataset.compare,
+            }));
+        },
+
+        /**
+         * Saves what a chart shows as a CSV file.
+         * @param {object} widget The widget definition.
+         */
+        downloadChart(widget) {
+            const blob = new Blob([chart.toCsv(widget, this.widgetData[widget.id])], { type: 'text/csv;charset=utf-8' });
+            const link = document.createElement('a');
+
+            link.href = URL.createObjectURL(blob);
+            link.download = widget.id + (this.pagePeriod ? '-' + this.pagePeriod : '') + '.csv';
+            link.click();
+            URL.revokeObjectURL(link.href);
+        },
+
+        /**
+         * The class of a stat's change line: green or red when the route gave it a
+         * tone, the plain accent otherwise.
+         * @param {object} stat One stat of a stats widget.
+         */
+        changeClass(stat) {
+            const tones = { success: 'text-success-emphasis', danger: 'text-danger-emphasis' };
+
+            return tones[stat.change_tone] || 'text-primary-emphasis';
         },
 
         /**
@@ -331,6 +512,9 @@ export default function dashboardComponent(config) {
                 this.isLoading[widgetId] = false;
             }
         },
+
+        // The number of the newest request of each widget.
+        _requests: {},
 
         /**
          * Helper to set widget data in a way that guarantees Alpine reactivity.

@@ -68,6 +68,18 @@ if ( ! defined( 'ABSPATH' ) ) {
 		</template>
 	</div>
 
+	<!-- Next actions: where to go first, when the step lists any -->
+	<template x-if="step.links && step.links.length > 0">
+		<div class="d-flex flex-wrap gap-2 justify-content-center mb-4">
+			<template x-for="link in step.links" :key="link.url">
+				<a class="btn btn-outline-primary" :href="link.url" :target="link.target || null" :rel="link.target === '_blank' ? 'noopener noreferrer' : null">
+					<template x-if="link.icon"><i :class="link.icon + ' me-2'"></i></template>
+					<span x-text="link.label"></span>
+				</a>
+			</template>
+		</div>
+	</template>
+
 	<!-- Upsell for Free Users -->
 	<template x-if="!isPaidUser">
 		<div class="border border-warning border-2 rounded-4 p-4 mt-4" >

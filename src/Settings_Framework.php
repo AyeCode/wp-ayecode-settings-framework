@@ -359,6 +359,32 @@ abstract class Settings_Framework {
 
 		// Register Alpine.js Core with sort plugin dependency
 		wp_register_script( 'alpine-js', $assets_url . 'js/alpine.min.js', ['alpine-js-sort'], '3.14.9', true );
+
+		// The chart library for dashboard `chart` widgets. Enqueued only by a page that has one.
+		wp_register_script( 'ayecode-chart', $assets_url . 'js/chart.min.js', [], '4.6.3', true );
+	}
+
+	/**
+	 * Whether any dashboard on this page has a `chart` widget.
+	 *
+	 * @return bool
+	 */
+	private function has_chart_widget() {
+		$config = $this->get_config_raw();
+
+		foreach ( (array) ( $config['sections'] ?? [] ) as $section ) {
+			if ( ! is_array( $section ) || 'dashboard' !== ( $section['type'] ?? '' ) ) {
+				continue;
+			}
+
+			foreach ( (array) ( $section['widgets'] ?? [] ) as $widget ) {
+				if ( is_array( $widget ) && 'chart' === ( $widget['type'] ?? '' ) ) {
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -401,6 +427,11 @@ abstract class Settings_Framework {
 		}
 
 		wp_enqueue_script( 'ayecode-settings-framework-admin', $assets_url . 'dist/js/settings.js', $dependencies, $version, true );
+
+		// The chart library is large, so only a page with a chart widget loads it.
+		if ( ! ( $this instanceof Setup_Wizard ) && $this->has_chart_widget() ) {
+			wp_enqueue_script( 'ayecode-chart' );
+		}
 
 		// 4. Add 'defer' to the Alpine scripts. WordPress will respect the dependency order.
 		add_filter( 'script_loader_tag', [ $this, 'add_defer_to_alpine_scripts' ], 10, 2 );
@@ -478,6 +509,8 @@ abstract class Settings_Framework {
 					/* translators: 1: number of finished steps, 2: number of steps. */
 					'checklist_progress' => __( '%1$d of %2$d done', 'ayecode-connect' ),
 					'widget_load_failed' => __( 'This could not be loaded.', 'ayecode-connect' ),
+					'chart_empty'        => __( 'Nothing to show for this period.', 'ayecode-connect' ),
+					'chart_other'        => __( 'Other', 'ayecode-connect' ),
 				],
 			];
 		}
@@ -1145,7 +1178,7 @@ abstract class Settings_Framework {
 	 */
 	public function add_defer_to_alpine_scripts( $tag, $handle ) {
 		// Updated to handle both the core and the sort plugin
-		if ( 'alpine-js' === $handle || 'alpine-js-sort' === $handle ) {
+		if ( 'alpine-js' === $handle || 'alpine-js-sort' === $handle || 'ayecode-chart' === $handle ) {
 			return str_replace( ' src', ' defer src', $tag );
 		}
 

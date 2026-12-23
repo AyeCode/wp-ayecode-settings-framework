@@ -143,6 +143,10 @@ export default function setupWizardComponent(frameworkConfig) {
 			this.steps.forEach(step => {
 				if (step.ajax_action) this.stepStates[step.id] = { isSaving: false, message: '' };
 			});
+
+			// A wizard can open on a later step, e.g. when the user comes back from a provider's connect screen.
+			const startIndex = this.steps.findIndex(step => step.id === this.wizardConfig.start_step);
+			if (startIndex > 0) this.currentStepIndex = startIndex;
 		},
 
 		// --- ACTION SERVICE CONTRACT ---

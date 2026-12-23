@@ -3,6 +3,13 @@
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
 ## [3.0.11-beta] — 2026-TBD
+- `list_table`: a table with no `modal_config` logged two "Cannot read properties of undefined" errors in the console - FIXED
+- `list_table`: `&search=` in the address hash after the section opens the table already searched - ADDED
+- Dashboard: `chart` widget (line, bar and doughnut) with a `metrics` switch, a legend and a CSV download; the chart library is its own script (`ayecode-chart`, `AyeCode.Chart`) loaded only by a page with a chart widget - ADDED
+- Dashboard: `periods` on the section gives one period switch for the whole page, with an optional custom date range, sent to every widget as `period`, `after` and `before` - ADDED
+- Dashboard: `change_tone` on a stat draws its change in green or red - ADDED
+- Dashboard: an answer that arrives after a newer request for the same widget is dropped, where a slow first answer could overwrite the period chosen after it - FIXED
+- Setup wizard: `wizard_config.start_step` opens the wizard on a given step, and the `complete` template shows a step's `links` as buttons for what to do next - ADDED
 - `list_table`: `table_config.server_side` asks the handler for one page at a time, with `page`, `per_page`, `search`, `orderby` and `order` in the request and `total` and `total_pages` in the answer; a column sorts only when marked `sortable`. Without the flag a table works as before - ADDED
 - `list_table`: sorting a number column in descending order compared against the wrong value - FIXED
 - `list_table`: a table with no edit modal and no row actions showed an Actions column with Edit and Delete buttons that did nothing - FIXED

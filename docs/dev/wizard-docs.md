@@ -358,6 +358,20 @@ Shows success message and optional upsell:
 ]
 ```
 
+- **`links`** (array, optional) - Buttons shown under the summary, for the first things to do
+  after setup. Each one takes `label`, `url`, and optionally `icon` (Font Awesome classes) and
+  `target`.
+
+```php
+'links' => [
+    [
+        'label' => __( 'Create an item', 'textdomain' ),
+        'url'   => admin_url( 'post-new.php?post_type=my_item' ),
+        'icon'  => 'fa-solid fa-box-open',
+    ],
+],
+```
+
 ---
 
 ## Field-Based Steps
@@ -535,12 +549,14 @@ if ( $on_continue ) {
 }
 ```
 
-`wizard_supports()` knows two features:
+`wizard_supports()` knows four features:
 
 | Feature | Meaning |
 |---------|---------|
 | `step_ajax_action` | A step's `ajax_action` is run on Continue, as described above |
 | `encoded_button_text` | An action button's `button_text` and `confirm_message` may contain apostrophes and quotes as they are. Before this, the label was written into a single quoted JavaScript string and an apostrophe broke the step |
+| `start_step` | `wizard_config.start_step` opens the wizard on that step |
+| `complete_links` | The `complete` template shows the step's `links` as buttons |
 
 ---
 
@@ -895,8 +911,12 @@ protected function get_wizard_strings() {
     'checkout_url'   => 'https://...',          // Where to buy
     'dashboard_url'  => admin_url(),            // Where to go after
     'view_all_url'   => 'https://...',          // View all features link
+    'start_step'     => 'payments',             // Open on this step id instead of the first
 ],
 ```
+
+`start_step` is for a wizard the user leaves and comes back to, such as a step that sends them
+to a provider's connect screen. Read the step from the return URL and pass its id.
 
 ### Admin notices
 

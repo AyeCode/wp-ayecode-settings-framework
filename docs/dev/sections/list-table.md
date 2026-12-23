@@ -350,6 +350,10 @@ Notes:
 
 You can place several `list_table` sections on the same settings page. Every AJAX request carries the section's `id` as `section_id`, so a single `handle_tool_action` can branch on it (or you can simply use distinct `ajax_action_*` names per table). Table state (search, sort, filters, status) is reset automatically when the user switches between tables.
 
+## Linking to a searched table
+
+A link can open a table with its search box already filled in: add `search` to the hash after the section, for example `admin.php?page=my-page#section=logs&search=192.168.1.10`. It applies to the section named in the hash, on a table that loads in the browser or on the server.
+
 ## Server side tables
 
 By default a table loads every row in one request and searches, sorts and filters them in the browser. That suits a list of a few dozen rows. For a list that can grow without limit (customers, orders, logs) set **`table_config.server_side => true`**: the table then asks for one page at a time and leaves the searching and sorting to your handler.

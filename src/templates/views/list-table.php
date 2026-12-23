@@ -199,11 +199,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
             <div class="modal-dialog modal-lg">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h5 class="modal-title" x-text="isEditing ? config.modal_config.title_edit : config.modal_config.title_add"></h5>
+                        <h5 class="modal-title" x-text="isEditing ? config.modal_config?.title_edit : config.modal_config?.title_add"></h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="<?php esc_attr_e( 'Close', 'ayecode-connect' ); ?>"></button>
                     </div>
                     <div class="modal-body">
-                        <template x-for="field in config.modal_config.fields" :key="field.id">
+                        <template x-for="field in (config.modal_config?.fields || [])" :key="field.id">
                             <div class="pb-4" x-show="should_show_field(field, editingItem)" x-cloak x-html="render_field(field, 'editingItem')"></div>
                         </template>
                     </div>

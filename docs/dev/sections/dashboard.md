@@ -9,6 +9,10 @@ A page of widgets. Each widget is a card. A widget either shows what its definit
 - All [common parameters](README.md#common-section-parameters)
 - **`type`** => `'dashboard'` (required)
 - **`widgets`** (array, required): the widget definitions.
+- **`periods`** (array): a period switch for the whole page, drawn above the widgets: an array of `{ value, label }`. Every widget that reads a `source` and has no `periods` of its own is sent the chosen value as the `period` query argument, and is read again on a change.
+- **`default_period`** (string): the period to start on. Absent means the first.
+
+Mark one period with **`custom`** => `true` to offer a date range. Choosing it shows two date inputs and an Apply button, and the widgets are then sent `period` with that value plus `after` and `before` as `YYYY-MM-DD` dates.
 
 A page whose only section is a dashboard is drawn without the sidebar and without the box around the content: there is nothing to navigate between, and the widgets are cards already.
 
@@ -36,6 +40,7 @@ The routes belong to the product. Register one route per widget, with a `permiss
 | `attention` | `source` | `{ items: [ { id, count, label, description, tone, url, action } ], empty_message }` |
 | `checklist` | `source` | `{ items: [ { id, label, description, done, url, action } ] }` |
 | `stats` | `source` | `{ stats: [ { id, label, value, description, change, url, icon } ] }` |
+| `chart` | `source` | `{ labels: [], datasets: [ { label, data: [], compare } ], prefix, suffix, decimals, chart, empty_message }` |
 | `activity` | `source` | `{ items: [ { id, kind, tone, title, meta, url, time } ], empty_message }` |
 | `news` | `source` | `{ items: [ { title, url, date, image, image_full } ] }` |
 | `promo` | the definition | none |
@@ -54,9 +59,47 @@ Steps with a progress bar. The card appears once its answer has arrived and only
 
 ### `stats`
 
-Tiles: `label`, the number as shown in `value`, and optionally `description`, `change` (for example "+12 in 7 days"), an `icon` (Font Awesome class) and a `url` that makes the tile a link.
+Tiles: `label`, the number as shown in `value`, and optionally `description`, `change` (for example "+12 in 7 days"), an `icon` (Font Awesome class) and a `url` that makes the tile a link. `change_tone` `'success'` or `'danger'` draws the change in green or red; leave it out where a rise is neither good nor bad.
 
 Add **`periods`** to the definition for a period switch: an array of `{ value, label }`, with **`default_period`** naming the one to start on. The widget sends the chosen value as the `period` query argument and reads the route again on a change.
+
+### `chart`
+
+A line, bar or doughnut chart. The page loads the chart library (script handle `ayecode-chart`, published as `window.AyeCode.Chart`) only when one of its dashboards has a chart widget.
+
+- **`chart`** (string): `'line'` (default), `'bar'` or `'doughnut'`.
+- **`metrics`** (array): a switch in the card's heading: an array of `{ value, label }`, with **`default_metric`** naming the one to start on. The widget sends the chosen value as the `metric` query argument and reads the route again on a change.
+- **`download`** (bool): adds a CSV button that saves what the chart shows. **`label_heading`** names the first column.
+- **`height`** (int): the height of the plot in pixels. Default 320, or 180 for a doughnut.
+- **`empty_message`** (string): shown in place of a chart with nothing but zeros. The answer can send its own.
+
+The answer:
+
+- **`labels`**: one per point, or per slice of a doughnut.
+- **`datasets`**: each `{ label, data }`, with `data` as numbers in the order of `labels`. A doughnut reads the first dataset. Send its rows biggest first: past eight slices the rest are folded into "Other".
+- **`compare`** => `true` on a dataset draws it as a quiet dashed line behind the others, for the period before. It never takes a series color.
+- **`prefix`**, **`suffix`**, **`decimals`**: how a value is written on the axis, in the tooltip and in the legend, for example `'prefix' => '$', 'decimals' => 2`. Numbers follow the admin's locale.
+- **`chart`**: `'line'` or `'bar'`, to switch a line chart to bars for an answer with too few points to draw a line. A doughnut is never switched.
+
+Series colors are assigned in a fixed order, so a series keeps its color when the data changes, and each color mode has its own steps of the same hues. A chart with two or more series gets a legend below it; a doughnut lists every slice with its value and share. All series share one axis: a second measure of a different scale belongs in a second chart.
+
+```php
+[
+    'id'             => 'sales',
+    'title'          => __( 'Sales over time', 'my-plugin' ),
+    'type'           => 'chart',
+    'chart'          => 'line',
+    'column'         => 'main',
+    'source'         => 'my-plugin/v1/dashboard/sales',
+    'metrics'        => [
+        [ 'value' => 'revenue', 'label' => __( 'Revenue', 'my-plugin' ) ],
+        [ 'value' => 'orders', 'label' => __( 'Orders', 'my-plugin' ) ],
+    ],
+    'default_metric' => 'revenue',
+    'download'       => true,
+    'label_heading'  => __( 'Date', 'my-plugin' ),
+]
+```
 
 ### `activity`
 

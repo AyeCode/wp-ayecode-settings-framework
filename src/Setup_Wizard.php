@@ -129,7 +129,7 @@ abstract class Setup_Wizard extends Settings_Framework {
 	 * @return bool
 	 */
 	public function wizard_supports( $feature ) {
-		return in_array( $feature, [ 'step_ajax_action', 'encoded_button_text' ], true );
+		return in_array( $feature, [ 'step_ajax_action', 'encoded_button_text', 'start_step', 'complete_links' ], true );
 	}
 
 	/**
