@@ -3,7 +3,6 @@
 All notable changes to the AyeCode Settings Framework will be documented in this file.
 
 ## [3.0.11-beta] — 2026-TBD
-- The settings script is versioned by its own change time, so a browser fetches it again whenever it changes - FIXED
 - `action_button`: a handler can answer with `redirect_url` to send the user on, for an OAuth sign in - ADDED
 - `action_button`: `input_fields` names settings whose values on screen are sent to the handler - ADDED
 - `list_table`: a link can open a table on one of its status tabs with `#section=<id>&status=<status>` - ADDED

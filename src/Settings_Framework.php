@@ -404,8 +404,8 @@ abstract class Settings_Framework {
 		wp_enqueue_script( 'iconpicker' );
 
 		$assets_url = plugin_dir_url( dirname( __FILE__ ) ) . 'assets/';
-		// The file's own change time, so a browser fetches the script again whenever it changes.
-		$version    = filemtime( dirname( __DIR__ ) . '/assets/dist/js/settings.js' );
+		// The package version, so a browser fetches the script again after an update.
+		$version    = defined( 'WP_AYECODE_SETTINGS_FRAMEWORK_VERSION' ) ? WP_AYECODE_SETTINGS_FRAMEWORK_VERSION : self::VERSION;
 
 		// 1. Enqueue the Alpine Sort plugin FIRST (already registered).
 		wp_enqueue_script( 'alpine-js-sort' );
