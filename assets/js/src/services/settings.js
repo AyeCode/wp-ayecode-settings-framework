@@ -379,6 +379,9 @@ export function renderFieldCompat(field, modelPrefix = 'settings') {
     // Handle model prefix replacement for non-settings contexts (form builder, etc.)
     if (modelPrefix !== 'settings') {
         html = html.replace(/settings\[/g, `${modelPrefix}[`);
+
+        // An enhanced select is bound by its script, so tell it which model this form uses.
+        html = html.replace(/(initChoices?)\('([^']+)'\)/g, `$1('$2', '${modelPrefix}')`);
     }
 
     return html;

@@ -290,8 +290,8 @@ export default function alpineApp() {
         selectImage(fieldId) { mediaSvc.selectImage(this, fieldId); },
         removeImage(fieldId) { mediaSvc.removeImage(this, fieldId); },
         initGdMap(fieldId, lat, lng) { mapsSvc.initGdMap(this, fieldId, lat, lng); },
-        initChoice(fieldId) { pluginsSvc.initChoice(this, fieldId); },
-        initChoices(fieldId) { pluginsSvc.initChoices(this, fieldId); },
+        initChoice(fieldId, model) { pluginsSvc.initChoice(this, fieldId, model); },
+        initChoices(fieldId, model) { pluginsSvc.initChoices(this, fieldId, model); },
         async executePageAction() { await actionsSvc.executePageAction(this); },
         async executeAction(fieldId) { await actionsSvc.executeAction(this, fieldId); },
         async handleActionClick(fieldId, needsConfirm, confirmMsg) {

@@ -68,7 +68,7 @@ export function setupEventListeners(ctx) {
 window.activeChoicesInstances = window.activeChoicesInstances || {};
 window.activeChoicesWatchers = window.activeChoicesWatchers || {};
 
-export function initChoice(ctx, fieldId) {
+export function initChoice(ctx, fieldId, model = '') {
     setTimeout(() => {
         const el = ctx.$refs[fieldId];
         if (!el) { return; }
@@ -85,9 +85,10 @@ export function initChoice(ctx, fieldId) {
             window.activeChoicesInstances[fieldId].destroy();
         }
 
-        // **THE FIX**: Check for a unique property (`_uid`) that only real field objects have.
-        const modelName = (ctx.editingField && ctx.editingField._uid) ? 'editingField' : 'settings';
-        const model = ctx[modelName];
+        const modelName = choicesModelName(ctx, model);
+
+        // Read the model each time: a list table swaps the row object whenever its form opens.
+        const read = () => String((ctx[modelName] ? ctx[modelName][fieldId] : '') ?? '');
 
         const config = window.aui_get_choices_config?.(el);
         const choices = new window.Choices(el, config);
@@ -97,17 +98,19 @@ export function initChoice(ctx, fieldId) {
 
         window.activeChoicesInstances[fieldId] = choices;
 
-        choices.setChoiceByValue(String(model[fieldId]));
+        choices.setChoiceByValue(read());
 
         el.addEventListener('change', () => {
-            model[fieldId] = choices.getValue(true);
+            if (ctx[modelName]) {
+                ctx[modelName][fieldId] = choices.getValue(true);
+            }
         });
 
-        const unwatch = ctx.$watch(`${modelName}['${fieldId}']`, (nv) => {
+        const unwatch = ctx.$watch(`${modelName}['${fieldId}']`, () => {
             if (!choices.initialised) return;
-            const cur = choices.getValue(true);
-            if (nv !== cur) {
-                choices.setChoiceByValue(String(nv));
+
+            if (read() !== String(choices.getValue(true) ?? '')) {
+                choices.setChoiceByValue(read());
             }
         });
         window.activeChoicesWatchers[fieldId] = unwatch;
@@ -115,7 +118,21 @@ export function initChoice(ctx, fieldId) {
     }, 0);
 }
 
-export function initChoices(ctx, fieldId) {
+/**
+ * The name of the model a field's value lives in.
+ *
+ * A form builder field has a `_uid`. Any other form names its own model when it renders the
+ * field, such as a list table's edit form, which holds its row in `editingItem`.
+ */
+function choicesModelName(ctx, model) {
+    if (ctx.editingField && ctx.editingField._uid) {
+        return 'editingField';
+    }
+
+    return (model && 'editingField' !== model) ? model : 'settings';
+}
+
+export function initChoices(ctx, fieldId, model = '') {
     setTimeout(() => {
         const el = ctx.$refs[fieldId];
         if (!el) { return; }
@@ -128,12 +145,18 @@ export function initChoices(ctx, fieldId) {
             window.activeChoicesInstances[fieldId].destroy();
         }
 
-        // **THE FIX**: Check for a unique property (`_uid`) that only real field objects have.
-        const modelName = (ctx.editingField && ctx.editingField._uid) ? 'editingField' : 'settings';
-        const model = ctx[modelName];
+        const modelName = choicesModelName(ctx, model);
 
-        if (!Array.isArray(model[fieldId])) {
-            model[fieldId] = [];
+        // Read the model each time: a list table swaps the row object whenever its form opens.
+        const read = () => {
+            const value = ctx[modelName] ? ctx[modelName][fieldId] : null;
+
+            return Array.isArray(value) ? value : [];
+        };
+
+        // A settings page saves the model as it stands, so it has to hold a list from the start.
+        if (('settings' === modelName || 'editingField' === modelName) && !Array.isArray(ctx[modelName][fieldId])) {
+            ctx[modelName][fieldId] = [];
         }
 
         const config = window.aui_get_choices_config?.(el);
@@ -144,22 +167,23 @@ export function initChoices(ctx, fieldId) {
 
         window.activeChoicesInstances[fieldId] = choices;
 
-        choices.setChoiceByValue(model[fieldId]);
+        choices.setChoiceByValue(read());
 
         el.addEventListener('change', () => {
             const newValue = choices.getValue(true);
-            const currentValue = model[fieldId];
-            if (JSON.stringify(currentValue) !== JSON.stringify(newValue)) {
-                currentValue.length = 0;
-                newValue.forEach(item => currentValue.push(item));
+
+            if (ctx[modelName] && JSON.stringify(read()) !== JSON.stringify(newValue)) {
+                ctx[modelName][fieldId] = newValue;
             }
         });
 
-        const unwatch = ctx.$watch(`${modelName}['${fieldId}']`, (nv) => {
+        const unwatch = ctx.$watch(`${modelName}['${fieldId}']`, () => {
             if (!choices.initialised) return;
-            const choicesValue = choices.getValue(true);
-            if (JSON.stringify(nv) !== JSON.stringify(choicesValue)) {
-                choices.setChoiceByValue(nv);
+
+            if (JSON.stringify(read()) !== JSON.stringify(choices.getValue(true))) {
+                // Setting a value only adds to what is selected, so clear first.
+                choices.removeActiveItems();
+                choices.setChoiceByValue(read());
             }
         });
         window.activeChoicesWatchers[fieldId] = unwatch;
